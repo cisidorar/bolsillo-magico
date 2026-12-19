@@ -36,6 +36,7 @@ import PropertyEstado from '@/components/PropertyEstado'
 import RentNoticeDoc, { type RentNotice } from '@/components/property/RentNoticeDoc'
 import { suggestUtilities } from '@/lib/cl-utilities'
 import ReceiptList from '@/components/property/ReceiptList'
+import TenantLinkCard from '@/components/property/TenantLinkCard'
 import { summariesByCharge, type ReceiptLike, type ReceiptSummary } from '@/lib/receipts'
 import { getReceiptUrl, confirmRentReceipts, rejectReceipt } from '@/app/actions/property-receipts'
 
@@ -494,6 +495,7 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
               onEdit={() => setLeaseForm(true)}
               pastAdjustments={pastAdjustments}
             />
+            <TenantLinkCard propertyId={property.id} />
             {property.mortgage_principal && (
               <MortgageCard property={property} charges={charges}
                             onEdit={() => setDivForm(true)} />
