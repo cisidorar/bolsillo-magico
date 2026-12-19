@@ -1,32 +1,54 @@
 'use client'
 
+// La página del arrendatario habla como la web pública: la marca, un titular que
+// dice qué falta, una tarjeta con lo que toca ahora y el resto en filas.
+
 import { useCallback, useEffect, useState } from 'react'
-import { Check, Loader2, Paperclip, ArrowLeft } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Paperclip, ShieldCheck } from 'lucide-react'
+import { Wordmark } from '@/components/site/SiteChrome'
 import { formatCLP } from '@/lib/utils'
 import { MAX_FILE_BYTES } from '@/lib/tenant-file'
 import type { TenantItem } from '@/lib/tenant-portal'
 
-const monthName = (m: string) => new Date(m + '-01T12:00:00').toLocaleDateString('es-CL', { month: 'long' })
-const shortDay = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })
+const date = (d: string) => new Date(d + 'T12:00:00')
+const monthName = (m: string) => date(m + '-01').toLocaleDateString('es-CL', { month: 'long' })
+const shortDay = (d: string) => date(d).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })
+const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+const WITH_ARTICLE: Record<string, string> = {
+  rent: 'del arriendo', water: 'del agua', electricity: 'de la luz', gastos_comunes: 'de los gastos comunes', gas: 'del gas',
+}
+const title = (i: TenantItem) => `${i.label} de ${monthName(i.month)}`
 
-/** Qué se le dice de cada cuenta. Gold = falta algo tuyo; mint = listo. */
-export function tenantStatus(i: TenantItem): { text: string; tone: 'ok' | 'todo' | 'neutral' } {
+const isDone = (i: TenantItem) => i.state === 'recibido' || i.state === 'por_confirmar' || i.state === 'confirmado'
+/** Pide algo de él ahora. "Avisaste que no llega" queda en espera. */
+const isPending = (i: TenantItem) => !isDone(i) && i.state !== 'no_emitida'
+
+/** "vence en 2 días", "venció hace 14 días"... */
+function when(i: TenantItem, today: string) {
+  const days = Math.round((date(i.dueDate).getTime() - date(today).getTime()) / 86_400_000)
+  if (days === 0) return 'vence hoy'
+  if (days === 1) return 'vence mañana'
+  if (days === -1) return 'venció ayer'
+  return days > 0 ? `vence en ${days} días` : `venció hace ${-days} días`
+}
+
+/** La línea de cada fila: qué pasa con esa cuenta. */
+function rowNote(i: TenantItem, today: string) {
   switch (i.state) {
-    case 'confirmado':    return { text: 'Confirmado', tone: 'ok' }
+    case 'confirmado':    return 'Confirmado'
     case 'recibido':
-    case 'por_confirmar': return { text: 'Recibido', tone: 'ok' }
-    case 'incompleto':    return { text: `Faltan ${formatCLP(i.missing)}`, tone: 'todo' }
-    case 'pedir_nuevo':   return { text: 'Envíalo de nuevo', tone: 'todo' }
-    case 'no_emitida':    return { text: 'Avisaste que no llega', tone: 'neutral' }
-    default:              return i.overdue ? { text: 'Atrasado', tone: 'todo' } : { text: 'Pendiente', tone: 'neutral' }
+    case 'por_confirmar': return 'Recibido'
+    case 'incompleto':    return `Faltan ${formatCLP(i.missing)}`
+    case 'pedir_nuevo':   return 'Envíalo de nuevo'
+    case 'no_emitida':    return 'Avisaste que no te ha llegado'
+    default:              return capital(when(i, today))
   }
 }
 
-const TONE = {
-  ok:      { background: 'color-mix(in srgb, var(--mint) 16%, var(--surface))', color: 'var(--mint-ink)' },
-  todo:    { background: 'color-mix(in srgb, var(--gold) 18%, var(--surface))', color: 'var(--gold-ink)' },
-  neutral: { background: 'var(--surface-2)', color: 'var(--ink-3)' },
-}
+const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2'
+const primaryButton = `cta-primary w-full inline-flex items-center justify-center gap-2 min-h-[52px] px-6 rounded-2xl text-base font-bold transition-transform active:scale-[.98] disabled:active:scale-100 ${focusRing}`
+const display = { fontFamily: 'var(--font-fredoka), sans-serif', color: 'var(--ink)' }
+const cardShadow = { boxShadow: '0 18px 40px var(--shadow)' }
 
 /** Vuelve a generar la foto en el celular: la achica, la endereza y borra la ubicación. */
 async function shrinkImage(file: File): Promise<Blob> {
@@ -50,12 +72,14 @@ async function post(url: string, body: FormData | object) {
   return data
 }
 
+type Sent = { lines: { label: string; amount: number }[]; paidOn: string }
+
 export default function TenantPortal() {
   const [token, setToken] = useState('')
   const [data, setData] = useState<{ today: string; items: TenantItem[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
-  const [sent, setSent] = useState(false)
+  const [sent, setSent] = useState<Sent | null>(null)
 
   const load = useCallback(async (key: string) => {
     try { setData(await post('/api/depto', { token: key })); setError(null) }
@@ -74,72 +98,188 @@ export default function TenantPortal() {
     return () => window.removeEventListener('hashchange', read)
   }, [load])
 
-  const item = data?.items.find(i => i.id === selected) ?? null
+  // Cada pantalla parte desde arriba.
+  useEffect(() => { window.scrollTo(0, 0) }, [selected, sent])
+
+  const items = data?.items ?? []
+  const item = items.find(i => i.id === selected) ?? null
+  const pending = items.filter(isPending)
+  const next = pending[0]
+  // Primero lo que falta, después lo que está en espera y al final lo enviado.
+  const order = (i: TenantItem) => (isPending(i) ? 0 : isDone(i) ? 2 : 1)
+  const rest = items.filter(i => i !== next).sort((a, b) => order(a) - order(b))
+
+  let headline = 'Tus comprobantes.'
+  let intro = 'Paga como siempre y envía aquí el comprobante.'
+  if (error) headline = 'No pudimos abrir tu página.'
+  else if (sent) { headline = 'Recibimos tu comprobante.'; intro = 'Quedó registrado. Quien te arrienda ya puede verlo.' }
+  else if (item) { headline = `Sube el comprobante ${WITH_ARTICLE[item.kind] ?? ''}.`; intro = 'Una foto, una captura o el PDF sirven.' }
+  else if (data) {
+    if (pending.length === 1) headline = `Falta el comprobante ${WITH_ARTICLE[next.kind] ?? ''}.`
+    else if (pending.length > 1) headline = `Faltan ${pending.length} comprobantes.`
+    else { headline = `${capital(monthName(data.today.slice(0, 7)))} está al día.`; intro = 'No tienes que hacer nada más por ahora.' }
+  }
 
   return (
-    <main className="min-h-screen px-4 py-8" style={{ background: 'var(--bg)' }}>
-      <div className="max-w-md mx-auto space-y-4">
-        <h1 className="font-display text-2xl font-semibold" style={{ color: 'var(--ink)' }}>Tus comprobantes</h1>
+    <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)', color: 'var(--ink)' }}>
+      <header className="px-5 h-[72px] flex items-center"><Wordmark /></header>
 
-        {error && <p className="card p-4 text-sm" role="alert" style={{ color: 'var(--ink)' }}>{error}</p>}
-        {!data && !error && <Loader2 className="w-5 h-5 animate-spin" style={{ color: 'var(--primary)' }} aria-label="Cargando" />}
-
-        {data && item && (
-          <UploadForm
-            key={item.id} item={item} items={data.items} today={data.today} token={token}
-            onBack={() => setSelected(null)}
-            onDone={async () => { setSelected(null); setSent(true); await load(token) }}
-            onNotIssued={async () => { setSelected(null); await load(token) }}
-          />
-        )}
-
-        {data && !item && (
-          <>
-            {sent && (
-              <p className="flex items-center gap-2 text-sm font-bold rounded-2xl p-4" role="status" style={TONE.ok}>
-                <Check className="w-4 h-4" /> Recibido. Gracias.
-              </p>
-            )}
-            {data.items.length === 0 && <p className="card p-4 text-sm" style={{ color: 'var(--ink-2)' }}>No tienes nada pendiente.</p>}
-            {data.items.map(i => {
-              const status = tenantStatus(i)
-              return (
-                <section key={i.id} className="card p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
-                      {i.label} de {monthName(i.month)}
-                    </p>
-                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full" style={TONE[status.tone]}>{status.text}</span>
-                  </div>
-                  <p className="text-xs mt-1 tabular-nums" style={{ color: 'var(--ink-3)' }}>
-                    {i.amount !== null ? `${formatCLP(i.amount)} · ` : ''}vence el {shortDay(i.dueDate)}
-                  </p>
-                  {i.reason && <p className="text-sm mt-2" style={{ color: 'var(--ink-2)' }}>«{i.reason}»</p>}
-                  {i.state !== 'confirmado' && (
-                    <button onClick={() => { setSelected(i.id); setSent(false) }}
-                      className="w-full min-h-[44px] rounded-xl text-sm font-bold mt-3"
-                      style={status.tone === 'ok'
-                        ? { background: 'var(--surface-2)', color: 'var(--ink-2)' }
-                        : { background: 'var(--primary)', color: 'var(--primary-ink)' }}>
-                      {status.tone === 'ok' ? 'Enviar otro' : 'Subir comprobante'}
-                    </button>
-                  )}
-                </section>
-              )
-            })}
-            <p className="text-xs" style={{ color: 'var(--ink-3)' }}>
-              Paga como siempre; aquí solo se envía el comprobante. Este enlace es personal: no lo compartas.
+      <main className="flex-1 w-full mx-auto max-w-6xl px-4 sm:px-6 pt-4 pb-10 lg:pt-16 grid gap-x-14 gap-y-7 lg:grid-cols-[0.85fr_1.15fr] content-start lg:items-start">
+        <div className="min-w-0 max-w-xl">
+          <h1 key={headline} className="lp-hero-in font-semibold leading-[1.05] text-balance"
+            style={{ fontSize: 'clamp(2.1rem, 5vw, 3.5rem)', letterSpacing: '-0.02em', color: 'var(--ink)' }}>
+            {data || error ? headline : 'Tus comprobantes.'}
+          </h1>
+          {!error && <p className="mt-4 text-lg leading-relaxed max-w-[40ch]" style={{ color: 'var(--ink-2)' }}>{intro}</p>}
+          {!error && !item && !sent && (
+            <p className="mt-3 inline-flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--ink-2)' }}>
+              <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--primary-text)' }} aria-hidden />
+              Sin crear cuenta ni pedir la clave de tu banco.
             </p>
-          </>
-        )}
-      </div>
-    </main>
+          )}
+        </div>
+
+        <div className="min-w-0 w-full max-w-xl lg:justify-self-end">
+          {error && (
+            <div className="card p-6" style={cardShadow} role="alert">
+              <p className="text-base leading-relaxed" style={{ color: 'var(--ink)' }}>{error}</p>
+              {token && <button onClick={() => load(token)} className={primaryButton + ' mt-5'}>Intentar de nuevo</button>}
+            </div>
+          )}
+
+          {!data && !error && (
+            <div className="card p-6 animate-pulse" style={cardShadow} aria-label="Cargando" role="status">
+              <div className="h-4 w-32 rounded-full" style={{ background: 'var(--surface-2)' }} />
+              <div className="h-10 w-48 rounded-xl mt-5" style={{ background: 'var(--surface-2)' }} />
+              <div className="h-[52px] rounded-2xl mt-6" style={{ background: 'var(--surface-2)' }} />
+              <div className="h-16 rounded-2xl mt-5" style={{ background: 'var(--surface-2)' }} />
+            </div>
+          )}
+
+          {data && !error && item && (
+            <UploadForm
+              key={item.id} item={item} items={items} today={data.today} token={token}
+              onBack={() => setSelected(null)}
+              onDone={async summary => { await load(token); setSelected(null); setSent(summary) }}
+              onNotIssued={async () => { await load(token); setSelected(null) }}
+            />
+          )}
+
+          {data && !error && !item && sent && (
+            <div className="card p-5 lg:p-6 lp-pop" style={cardShadow} role="status">
+              <span className="w-12 h-12 rounded-full flex items-center justify-center"
+                style={{ background: 'color-mix(in srgb, var(--mint) 18%, var(--surface))' }}>
+                <Check className="w-6 h-6" strokeWidth={2.5} style={{ color: 'var(--mint-ink)' }} aria-hidden />
+              </span>
+              <dl className="mt-5 space-y-3">
+                {sent.lines.map(l => (
+                  <div key={l.label} className="flex items-baseline justify-between gap-3">
+                    <dt className="text-sm font-semibold" style={{ color: 'var(--ink)' }}>{l.label}</dt>
+                    <dd className="text-2xl font-semibold tabular-nums" style={{ ...display, color: 'var(--primary-text)' }}>{formatCLP(l.amount)}</dd>
+                  </div>
+                ))}
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-sm" style={{ color: 'var(--ink-2)' }}>Fecha de pago</dt>
+                  <dd className="text-sm font-bold" style={{ color: 'var(--ink)' }}>{shortDay(sent.paidOn)}</dd>
+                </div>
+              </dl>
+              {next ? (
+                <>
+                  <button onClick={() => { setSent(null); setSelected(next.id) }} className={primaryButton + ' mt-6'}>
+                    Seguir con lo que falta
+                  </button>
+                  <button onClick={() => setSent(null)} className={`w-full min-h-[44px] mt-2 rounded-xl text-sm font-bold ${focusRing}`} style={{ color: 'var(--primary-text)' }}>
+                    Ver todo
+                  </button>
+                </>
+              ) : (
+                <button onClick={() => setSent(null)} className={primaryButton + ' mt-6'}>Ver todo</button>
+              )}
+            </div>
+          )}
+
+          {data && !error && !item && !sent && (
+            <div className="card p-5 lg:p-6 lp-hero-in" style={{ ...cardShadow, ['--i' as string]: 1 }}>
+              {next ? (
+                <>
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>{title(next)}</p>
+                    <span className="text-xs font-semibold text-right" style={{ color: 'var(--ink-3)' }}>vence el {shortDay(next.dueDate)}</span>
+                  </div>
+                  <p className="mt-5 text-4xl lg:text-5xl font-semibold leading-tight tabular-nums" style={display}>
+                    {next.state === 'incompleto' ? formatCLP(next.missing) : next.amount !== null ? formatCLP(next.amount) : capital(monthName(next.month))}
+                  </p>
+                  <p className="mt-1 text-sm" style={{ color: next.overdue ? 'var(--gold-ink)' : 'var(--ink-2)' }}>
+                    {next.state === 'incompleto' ? `Es lo que falta para completar ${formatCLP(next.amount ?? 0)}`
+                      : next.state === 'pedir_nuevo' ? 'Necesitamos que lo envíes de nuevo'
+                      : capital(when(next, data.today))}
+                  </p>
+                  {next.reason && (
+                    <p className="mt-3 rounded-2xl px-4 py-3 text-sm" style={{ background: 'var(--surface-2)', color: 'var(--ink)' }}>«{next.reason}»</p>
+                  )}
+                  <button onClick={() => setSelected(next.id)} className={primaryButton + ' mt-5'}>
+                    Subir comprobante <ArrowRight className="w-4 h-4" aria-hidden />
+                  </button>
+                </>
+              ) : items.length === 0 ? (
+                <p className="text-base" style={{ color: 'var(--ink-2)' }}>Cuando haya una cuenta nueva la verás aquí.</p>
+              ) : (
+                <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Lo que enviaste</p>
+              )}
+
+              {rest.length > 0 && (
+                <ul className={next ? 'mt-6 space-y-2' : items.length ? 'mt-4 space-y-2' : 'space-y-2'}>
+                  {rest.map(i => <Row key={i.id} item={i} today={data.today} onOpen={() => setSelected(i.id)} />)}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      </main>
+
+      <footer className="px-5 py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <Wordmark />
+        <p className="text-sm" style={{ color: 'var(--ink-3)' }}>Este enlace es personal: no lo compartas.</p>
+      </footer>
+    </div>
+  )
+}
+
+function Row({ item, today, onOpen }: { item: TenantItem; today: string; onOpen: () => void }) {
+  const done = isDone(item)
+  const attention = !done && (item.overdue || item.state === 'pedir_nuevo' || item.state === 'incompleto')
+  const body = (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-bold" style={{ color: 'var(--ink)' }}>{title(item)}</span>
+        <span className="flex items-center gap-1 text-xs mt-0.5"
+          style={{ color: done ? 'var(--mint-ink)' : attention ? 'var(--gold-ink)' : 'var(--ink-2)' }}>
+          {done && <Check className="w-3.5 h-3.5" strokeWidth={3} aria-hidden />}
+          {rowNote(item, today)}
+        </span>
+      </span>
+      {item.amount !== null && <span className="text-sm font-bold tabular-nums shrink-0" style={{ color: 'var(--ink)' }}>{formatCLP(item.amount)}</span>}
+    </>
+  )
+  const box = 'w-full flex items-center gap-3 rounded-2xl px-4 py-3 min-h-[64px] text-left'
+  return (
+    <li>
+      {item.state === 'confirmado' ? (
+        <div className={box} style={{ background: 'var(--surface-2)' }}>{body}<span className="w-4 shrink-0" /></div>
+      ) : (
+        <button onClick={onOpen} className={`${box} transition-transform active:scale-[.99] ${focusRing}`} style={{ background: 'var(--surface-2)' }}
+          aria-label={`${title(item)}: ${rowNote(item, today)}. ${done ? 'Enviar otro comprobante' : 'Subir comprobante'}`}>
+          {body}
+          <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--primary-text)' }} aria-hidden />
+        </button>
+      )}
+    </li>
   )
 }
 
 function UploadForm({ item, items, today, token, onBack, onDone, onNotIssued }: {
   item: TenantItem; items: TenantItem[]; today: string; token: string
-  onBack: () => void; onDone: () => void; onNotIssued: () => void
+  onBack: () => void; onDone: (sent: Sent) => void; onNotIssued: () => void
 }) {
   const suggested = (i: TenantItem) => String(i.state === 'incompleto' ? i.missing : i.amount ?? '')
   const [file, setFile] = useState<File | null>(null)
@@ -147,6 +287,13 @@ function UploadForm({ item, items, today, token, onBack, onDone, onNotIssued }: 
   const [paidOn, setPaidOn] = useState(today)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
+  useEffect(() => {
+    if (!file?.type.startsWith('image/')) { setPreview(null); return }
+    const url = URL.createObjectURL(file)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
   const others = items.filter(i => i.id !== item.id && i.state !== 'confirmado' && i.state !== 'recibido' && i.state !== 'por_confirmar')
   const chosen = items.filter(i => i.id in amounts)
   const complete = !!file && chosen.every(i => Number(amounts[i.id]) > 0)
@@ -169,53 +316,65 @@ function UploadForm({ item, items, today, token, onBack, onDone, onNotIssued }: 
     form.set('paidOn', paidOn)
     form.set('entries', JSON.stringify(chosen.map(i => ({ chargeId: i.id, amount: Number(amounts[i.id]) }))))
     await post('/api/depto/upload', form)
-  }, onDone)
+  }, () => onDone({ paidOn, lines: chosen.map(i => ({ label: title(i), amount: Number(amounts[i.id]) })) }))
 
-  const field = 'w-full min-h-[44px] px-3 rounded-xl text-base outline-none'
+  const field = `w-full min-h-[52px] px-4 rounded-2xl ${focusRing}`
   const fieldStyle = { background: 'var(--surface-2)', color: 'var(--ink)', border: '1px solid var(--border)' }
 
   return (
-    <form className="card p-4 space-y-4" onSubmit={e => { e.preventDefault(); void send() }}>
-      <button type="button" onClick={onBack} className="flex items-center gap-1 text-sm min-h-[44px] -my-2" style={{ color: 'var(--ink-3)' }}>
-        <ArrowLeft className="w-4 h-4" /> Volver
-      </button>
-      <h2 className="text-base font-bold" style={{ color: 'var(--ink)' }}>{item.label} de {monthName(item.month)}</h2>
+    <form className="card p-5 lg:p-6 space-y-5 lp-pop" style={cardShadow} onSubmit={e => { e.preventDefault(); void send() }}>
+      <div className="flex items-center justify-between gap-3">
+        <button type="button" onClick={onBack} className={`flex items-center gap-1.5 text-sm font-bold min-h-[44px] -my-3 rounded-xl ${focusRing}`} style={{ color: 'var(--primary-text)' }}>
+          <ArrowLeft className="w-4 h-4" aria-hidden /> Volver
+        </button>
+        <h2 className="text-sm font-bold text-right" style={{ fontFamily: 'var(--font-jakarta), sans-serif', color: 'var(--ink)' }}>{title(item)}</h2>
+      </div>
 
-      <label className="flex items-center gap-2 min-h-[56px] px-4 rounded-xl cursor-pointer text-sm font-semibold"
-        style={{ ...fieldStyle, borderStyle: 'dashed' }}>
-        <Paperclip className="w-4 h-4 flex-shrink-0" style={{ color: 'var(--primary)' }} />
-        <span className="truncate">{file ? file.name : 'Adjuntar foto, captura o PDF'}</span>
+      {item.reason && <p className="rounded-2xl px-4 py-3 text-sm" style={{ background: 'var(--surface-2)', color: 'var(--ink)' }}>«{item.reason}»</p>}
+
+      <label className="flex flex-col items-center justify-center gap-2 min-h-[132px] px-4 py-5 rounded-2xl cursor-pointer text-center focus-within:outline focus-within:outline-2 focus-within:outline-offset-2"
+        style={{ background: 'var(--primary-soft)', border: '1.5px dashed var(--primary-text)' }}>
+        {preview
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={preview} alt="Vista previa del comprobante" className="max-h-40 rounded-xl" />
+          : file
+            ? <Check className="w-6 h-6" style={{ color: 'var(--primary-text)' }} aria-hidden />
+            : <Paperclip className="w-6 h-6" style={{ color: 'var(--primary-text)' }} aria-hidden />}
+        <span className="max-w-full truncate text-base font-bold" style={{ color: 'var(--primary-text)' }}>
+          {file ? file.name : 'Adjuntar comprobante'}
+        </span>
+        <span className="text-xs" style={{ color: 'var(--ink-2)' }}>{file ? 'Toca para cambiarlo' : 'Foto, captura o PDF'}</span>
         <input type="file" accept="image/*,application/pdf" className="sr-only"
           onChange={e => { setFile(e.target.files?.[0] ?? null); setError(null) }} />
       </label>
 
       {chosen.map(i => (
-        <label key={i.id} className="block text-xs" style={{ color: 'var(--ink-3)' }}>
+        <label key={i.id} className="block text-sm font-semibold" style={{ color: 'var(--ink-2)' }}>
           Monto pagado{chosen.length > 1 ? ` · ${i.label}` : ''}
-          <input inputMode="numeric" className={field + ' mt-1 tabular-nums'} style={fieldStyle}
+          <input inputMode="numeric" className={field + ' mt-1.5 text-2xl font-semibold tabular-nums'} style={{ ...fieldStyle, fontFamily: 'var(--font-fredoka), sans-serif' }}
             value={amounts[i.id] ? formatCLP(Number(amounts[i.id])) : ''}
             onChange={e => setAmounts(a => ({ ...a, [i.id]: e.target.value.replace(/\D/g, '').slice(0, 8) }))} />
         </label>
       ))}
 
-      <label className="block text-xs" style={{ color: 'var(--ink-3)' }}>
+      <label className="block text-sm font-semibold" style={{ color: 'var(--ink-2)' }}>
         Fecha del pago
-        <input type="date" max={today} value={paidOn} onChange={e => setPaidOn(e.target.value)} className={field + ' mt-1'} style={fieldStyle} />
+        <input type="date" max={today} value={paidOn} onChange={e => setPaidOn(e.target.value)} className={field + ' mt-1.5 text-base'} style={fieldStyle} />
       </label>
 
       {others.length > 0 && (
         <fieldset>
-          <legend className="text-xs mb-1" style={{ color: 'var(--ink-3)' }}>¿El mismo archivo incluye otra cuenta?</legend>
+          <legend className="text-sm font-semibold mb-2" style={{ color: 'var(--ink-2)' }}>¿El mismo archivo incluye otra cuenta?</legend>
           {others.map(i => (
-            <label key={i.id} className="flex items-center gap-2 min-h-[44px] text-sm" style={{ color: 'var(--ink)' }}>
-              <input type="checkbox" checked={i.id in amounts}
+            <label key={i.id} className="flex items-center gap-3 min-h-[48px] mb-2 px-4 rounded-2xl text-sm font-bold cursor-pointer" style={{ background: 'var(--surface-2)', color: 'var(--ink)' }}>
+              <input type="checkbox" className="w-5 h-5" style={{ accentColor: 'var(--primary-text)' }} checked={i.id in amounts}
                 onChange={e => setAmounts(a => {
                   const next = { ...a }
                   if (e.target.checked) next[i.id] = suggested(i)
                   else delete next[i.id]
                   return next
                 })} />
-              {i.label} de {monthName(i.month)}
+              {title(i)}
             </label>
           ))}
         </fieldset>
@@ -223,14 +382,12 @@ function UploadForm({ item, items, today, token, onBack, onDone, onNotIssued }: 
 
       {error && <p className="text-sm font-semibold" role="alert" style={{ color: 'var(--coral-ink)' }}>{error}</p>}
 
-      <button type="submit" disabled={busy || !complete}
-        className="w-full min-h-[48px] rounded-xl text-sm font-bold disabled:opacity-50"
-        style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }}>
+      <button type="submit" disabled={busy || !complete} className={primaryButton}>
         {busy ? 'Enviando…' : 'Enviar comprobante'}
       </button>
 
       {item.kind !== 'rent' && item.state === 'falta' && (
-        <button type="button" disabled={busy} className="w-full min-h-[44px] text-sm" style={{ color: 'var(--ink-3)' }}
+        <button type="button" disabled={busy} className={`w-full min-h-[44px] -mt-2 rounded-xl text-sm font-bold ${focusRing}`} style={{ color: 'var(--ink-2)' }}
           onClick={() => run(() => post('/api/depto/not-issued', { token, chargeId: item.id }), onNotIssued)}>
           Aún no me llega esta cuenta
         </button>
