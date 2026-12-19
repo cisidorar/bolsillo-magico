@@ -8,6 +8,8 @@ import {
   estadoModel, monthGrid, cuotasOfYear, cellTone, monthName, MONTH_NAMES, estimateRange, type Tone, type EstimateRange,
 } from '@/lib/property-estado'
 import type { Charge } from './PropertyManager'
+import { RECEIPT_BADGE } from './property/ReceiptList'
+import type { ReceiptSummary } from '@/lib/receipts'
 
 // Siempre pinta texto (ver usos abajo) — variantes -ink de mint/coral/gold
 // (Ink-Token Rule / Gold-Ink Rule en DESIGN.md), no los tokens de fondo/ícono.
@@ -42,7 +44,7 @@ function badgeFor(c: Charge, today: string): { text: string; tone: Tone | 'neutr
 
 export default function PropertyEstado({
   charges, today, monthKeys, selectedMonth, onSelectMonth, busy, unconfirmed,
-  onOpen, onPay, onUnpay, onUploadBill, onBulkPay, onBulkCollect, onConfirm, notice,
+  onOpen, onPay, onUnpay, onUploadBill, onBulkPay, onBulkCollect, onConfirm, notice, receipts = {},
 }: {
   charges: Charge[]
   today: string
@@ -61,8 +63,14 @@ export default function PropertyEstado({
   onConfirm: (id: string) => void
   /** El aviso de reajuste vigente: va a la vista en la primera pestaña, sin tener que buscarlo. */
   notice?: React.ReactNode
+  /** Estado de los comprobantes por cobro. */
+  receipts?: Record<string, ReceiptSummary>
 }) {
-  const model = useMemo(() => estadoModel(charges, today, selectedMonth, formatCLP), [charges, today, selectedMonth])
+  const model = useMemo(() => {
+    const toConfirm = new Set(Object.entries(receipts)
+      .filter(([, s]) => s.state === 'por_confirmar').map(([id]) => id))
+    return estadoModel(charges, today, selectedMonth, formatCLP, toConfirm)
+  }, [charges, today, selectedMonth, receipts])
   const grid = useMemo(() => monthGrid(charges, monthKeys, today), [charges, monthKeys, today])
   const year = Number(selectedMonth.slice(0, 4))
   const aseoCuotas = useMemo(() => cuotasOfYear(charges, 'aseo', year, today), [charges, year, today])
@@ -146,7 +154,8 @@ export default function PropertyEstado({
               <div className="flex gap-1">
                 {model.tenantCards.map((t, i) => (
                   <span key={t.kind} className="h-1.5 w-8 rounded-full rc-grow"
-                    style={{ background: t.charge ? TONE_DOT[cellTone(t.charge, today)] : 'var(--border)', ['--d' as string]: `${200 + i * 70}ms` }} />
+                    style={{ background: !t.charge ? 'var(--border)'
+                      : receipts[t.charge.id]?.state === 'por_confirmar' ? 'var(--gold)' : TONE_DOT[cellTone(t.charge, today)], ['--d' as string]: `${200 + i * 70}ms` }} />
                 ))}
               </div>
               <span className="text-xs tabular-nums" style={{ color: 'var(--ink-3)' }}>
@@ -159,6 +168,7 @@ export default function PropertyEstado({
             {model.tenantCards.map(({ kind, charge }) => (
               <div key={kind} className="flex flex-col [&>*]:flex-1">
                 <TenantCard kind={kind} charge={charge} today={today}
+                  receipt={charge ? receipts[charge.id] : undefined}
                   range={charge?.is_estimate ? estimateRange(charges, charge) : null}
                   onOpen={onOpen} onPay={onPay} onUnpay={onUnpay} busy={busy}
                   onUploadBill={() => onUploadBill(kind === 'electricity' || kind === 'water' || kind === 'gastos_comunes' ? kind : null)} />
@@ -393,8 +403,9 @@ function StatusTile({ who, tone, text }: { who: string; tone: Tone; text: string
   )
 }
 
-function TenantCard({ kind, charge, today, range, busy, onOpen, onPay, onUnpay, onUploadBill }: {
+function TenantCard({ kind, charge, today, range, busy, receipt, onOpen, onPay, onUnpay, onUploadBill }: {
   kind: string; charge: Charge | null; today: string; range: EstimateRange | null; busy: boolean
+  receipt?: ReceiptSummary
   onOpen: (c: Charge) => void; onPay: (c: Charge) => void; onUnpay: (c: Charge) => void; onUploadBill: () => void
 }) {
   const title = KIND_LABEL[kind] ?? kind
@@ -407,8 +418,14 @@ function TenantCard({ kind, charge, today, range, busy, onOpen, onPay, onUnpay, 
     )
   }
   const tone = cellTone(charge, today)
-  const badge = badgeFor(charge, today)
   const isPaid = tone === 'paid'
+  // Los comprobantes mandan sobre la etiqueta; sin ninguno, queda la de siempre.
+  const hasNews = !!receipt && (receipt.active.length > 0 || receipt.state === 'pedir_nuevo' || receipt.state === 'no_emitida')
+  const badge = hasNews ? RECEIPT_BADGE[receipt.state] : badgeFor(charge, today)
+  const hasFiles = hasNews && receipt.active.length > 0
+  const toReview = hasFiles && !isPaid
+  // Arriendo con comprobante: falta mirar tu cuenta, no es un atraso (gold, no coral).
+  const waiting = toReview && receipt.state === 'por_confirmar'
   const note = charge.notes?.split('\n')[0]
   const estimated = !isPaid && !!charge.is_estimate
   const dueIn = daysBetween(today, charge.due_date)
@@ -430,14 +447,14 @@ function TenantCard({ kind, charge, today, range, busy, onOpen, onPay, onUnpay, 
   const rent = charge.kind === 'rent'
 
   return (
-    <div className="card p-4 flex flex-col" style={{ minHeight: 168, borderColor: tone === 'soon' ? tint('var(--gold)', 30) : undefined }}>
+    <div className="card p-4 flex flex-col" style={{ minHeight: 168, borderColor: tone === 'soon' || waiting ? tint('var(--gold)', 30) : undefined }}>
       <button onClick={() => onOpen(charge)} className="text-left flex-1" aria-label={`Ver detalle de ${title}`}>
         <div className="flex items-center justify-between gap-2">
           <p className="text-sm font-semibold" style={{ color: 'var(--ink)' }}>{title}</p>
           <Badge tone={badge.tone} text={badge.text} />
         </div>
         <p className="font-display text-2xl font-extrabold mt-3 tabular-nums"
-          style={{ color: estimated ? 'var(--ink-2)' : isPaid || tone === 'pending' ? 'var(--ink)' : TONE_COLOR[tone] }}>
+          style={{ color: estimated ? 'var(--ink-2)' : isPaid || waiting || tone === 'pending' ? 'var(--ink)' : TONE_COLOR[tone] }}>
           {estimated && <span className="text-base font-bold mr-1" style={{ color: 'var(--ink-3)' }} aria-label="aproximadamente">≈</span>}
           {formatCLP(chargeTotal(charge))}
         </p>
@@ -445,7 +462,18 @@ function TenantCard({ kind, charge, today, range, busy, onOpen, onPay, onUnpay, 
         {estimateNote && <p className="text-xs mt-0.5" style={{ color: tone === 'soon' ? 'var(--gold-ink)' : 'var(--ink-3)' }}>{estimateNote}</p>}
       </button>
       <div className="mt-3">
-        {isPaid ? (
+        {toReview ? (
+          <button onClick={() => onOpen(charge)}
+            className="w-full min-h-[44px] rounded-xl text-sm font-bold" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }}>
+            Revisar comprobante
+          </button>
+        ) : hasFiles ? (
+          // Con comprobante no hay "Deshacer" a ciegas: se revisa y, si está mal, se pide de nuevo.
+          <button onClick={() => onOpen(charge)}
+            className="text-xs min-h-[44px] -mb-2" style={{ color: 'var(--ink-3)' }}>
+            Ver comprobante
+          </button>
+        ) : isPaid ? (
           <button onClick={() => onUnpay(charge)} disabled={busy}
             className="text-xs min-h-[44px] -mb-2 disabled:opacity-50" style={{ color: 'var(--ink-3)' }}>
             Deshacer

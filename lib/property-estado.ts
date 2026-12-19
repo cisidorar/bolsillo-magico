@@ -84,6 +84,8 @@ export interface EstadoModel<T extends EstadoCharge> {
 
 export function estadoModel<T extends EstadoCharge>(
   charges: T[], today: string, monthKey: string, fmt: (n: number) => string,
+  /** Arriendos con comprobante que esperan que confirmes el abono. */
+  toConfirm: ReadonlySet<string> = new Set(),
 ): EstadoModel<T> {
   const inMonth = charges.filter(c => monthOf(c.due_date) === monthKey)
   const tenantKinds = TENANT_KINDS.filter(k => charges.some(c => c.kind === k && isTenantSide(c)))
@@ -115,10 +117,17 @@ export function estadoModel<T extends EstadoCharge>(
   if (present.length === 0) tenantText = 'Sin cobros generados este mes.'
   else if (missing.length === 0) tenantText = 'Pagó todo este mes.'
   else {
-    const first = paid.length > 0 ? `Pagó ${joinEs(paid.map(t => low(t.kind)))}. ` : ''
-    tenantText = `${first}Falta ${joinEs(missing.map(t => low(t.kind)))}.`
+    const waiting = missing.filter(t => toConfirm.has(t.charge!.id))
+    const absent = missing.filter(t => !toConfirm.has(t.charge!.id))
+    tenantText = [
+      paid.length > 0 ? `Pagó ${joinEs(paid.map(t => low(t.kind)))}.` : '',
+      waiting.length > 0 ? `Por confirmar: ${joinEs(waiting.map(t => low(t.kind)))}.` : '',
+      absent.length > 0 ? `Falta ${joinEs(absent.map(t => low(t.kind)))}.` : '',
+    ].filter(Boolean).join(' ')
   }
-  const tenantAnyOverdue = present.some(t => cellTone(t.charge!, today) === 'overdue') || tenantOverdueOther.length > 0
+  // Con comprobante recibido ya no es un atraso: falta que mires tu cuenta.
+  const tenantAnyOverdue = present.some(t => !toConfirm.has(t.charge!.id) && cellTone(t.charge!, today) === 'overdue')
+    || tenantOverdueOther.length > 0
   const tenantTone: Tone = tenantAnyOverdue ? 'overdue' : missing.length > 0 ? 'soon' : 'paid'
 
   // Lado tuyo

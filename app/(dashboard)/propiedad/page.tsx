@@ -60,6 +60,18 @@ export default async function PropiedadPage({
 
   const charges = (chargesRaw ?? []) as Charge[]
 
+  // Comprobantes del arrendatario. Van en consultas aparte: si fallan, la
+  // página sigue funcionando sin ellos.
+  const [{ data: receiptsRaw }, { data: notIssuedRaw }] = property
+    ? await Promise.all([
+        supabase.from('property_receipts')
+          .select('id, charge_id, amount, paid_on, created_at, rejected_at, reject_reason')
+          .eq('user_id', user.id).eq('property_id', property.id),
+        supabase.from('property_charges').select('id')
+          .eq('user_id', user.id).eq('property_id', property.id).not('not_issued_at', 'is', null),
+      ])
+    : [{ data: [] }, { data: [] }]
+
   const [{ data: catsRaw }, { data: pmsRaw }] = await Promise.all([
     supabase.from('categories').select('id, name, icon, color, bg_color, sort_order').eq('user_id', user.id).order('sort_order'),
     supabase.from('payment_methods').select('id, name, card_type, icon').eq('user_id', user.id).order('sort_order'),
@@ -159,6 +171,8 @@ export default async function PropiedadPage({
       <PropertyManager property={property} charges={charges} lease={lease}
                        ipcSeries={ipcSeries} pendingAdjustment={pendingAdjustment} pastAdjustments={pastAdjustments} today={today} view={view}
                        openNew={params.nueva === '1'}
+                       receipts={receiptsRaw ?? []}
+                       notIssuedIds={(notIssuedRaw ?? []).map(c => c.id as string)}
                        categories={(catsRaw ?? []) as Category[]}
                        paymentMethods={(pmsRaw ?? []) as PaymentMethod[]} />
     </div>

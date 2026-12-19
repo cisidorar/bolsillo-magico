@@ -35,6 +35,9 @@ import UtilityBillUploader from '@/components/UtilityBillUploader'
 import PropertyEstado from '@/components/PropertyEstado'
 import RentNoticeDoc, { type RentNotice } from '@/components/property/RentNoticeDoc'
 import { suggestUtilities } from '@/lib/cl-utilities'
+import ReceiptList from '@/components/property/ReceiptList'
+import { summariesByCharge, type ReceiptLike, type ReceiptSummary } from '@/lib/receipts'
+import { getReceiptUrl, confirmRentReceipts, rejectReceipt } from '@/app/actions/property-receipts'
 
 export interface Property {
   id: string
@@ -180,6 +183,9 @@ interface Props {
   openNew?: boolean
   categories?: Category[]
   paymentMethods?: PaymentMethod[]
+  receipts?: ReceiptLike[]
+  /** Cobros que el arrendatario marcó como "aún no me llega". */
+  notIssuedIds?: string[]
 }
 
 const STATUS_STYLE: Record<ChargeStatus, { label: string; color: string; bg: string }> = {
@@ -237,7 +243,7 @@ function relativeDue(dueDate: string, today: string): string {
   return `hace ${Math.abs(days)} días`
 }
 
-export default function PropertyManager({ property, charges, lease, ipcSeries, pendingAdjustment = null, pastAdjustments = [], today, view, openNew, categories = [], paymentMethods = [] }: Props) {
+export default function PropertyManager({ property, charges, lease, ipcSeries, pendingAdjustment = null, pastAdjustments = [], today, view, openNew, categories = [], paymentMethods = [], receipts = [], notIssuedIds = [] }: Props) {
   // El aviso de reajuste vigente, a la vista en «Estado»: el último, mientras esté pendiente o rija hace menos de 60 días.
   const lastNotice = pastAdjustments[0] ?? null
   const currentNotice = lastNotice && (!lastNotice.applied_at
@@ -272,6 +278,10 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
   const [selectedMonth, setSelectedMonth] = useState(monthOf(today))
 
   const health = useMemo(() => propertyHealth(charges, today), [charges, today])
+  const receiptSummaries = useMemo(() => {
+    const notIssued = new Set(notIssuedIds)
+    return summariesByCharge(charges.map(c => ({ ...c, not_issued: notIssued.has(c.id) })), receipts)
+  }, [charges, receipts, notIssuedIds])
 
   // "Que se generen solas" (pedido de Cas, sep 2026): al abrir la propiedad,
   // se completa sola el recordatorio de la próxima cuenta de luz/agua si ya
@@ -457,6 +467,7 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
           onBulkPay={cs => setBulkPayFor(cs)}
           onBulkCollect={() => markAllPending()}
           onConfirm={id => { void run(() => confirmCharge(id)) }}
+          receipts={receiptSummaries}
           notice={currentNotice && (
             <div className="card p-4 pr-fade"><RentNoticeDoc notice={currentNotice} /></div>
           )}
@@ -671,6 +682,12 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
         <ChargeDetailSheet
           charge={detailCharge} today={today} busy={busy} backdrop={detailBackdrop}
           onClose={() => setDetailCharge(null)}
+          receipt={receiptSummaries[detailCharge.id]}
+          error={error}
+          onReject={(receiptId, reason) => run(() => rejectReceipt(receiptId, reason))}
+          onConfirmReceipts={async () => {
+            if (await run(() => confirmRentReceipts(detailCharge.id))) setDetailCharge(null)
+          }}
           onEdit={() => { setChargeForm(detailCharge); setDetailCharge(null) }}
           onPay={() => { setPayFor(detailCharge); setDetailCharge(null) }}
           onUploadBill={() => {
@@ -789,7 +806,11 @@ function ChargeList({ title, subtitle, charges, today, onOpen }: {
  * acá viven pagar/cobrar, editar y eliminar, más el desglose completo
  * (base, interés penal, IPC, N° de giro) que en la fila compacta no cabía.
  */
-function ChargeDetailSheet({ charge, today, busy, backdrop, onClose, onEdit, onPay, onUnpay, onDelete, onUploadBill }: {
+function ChargeDetailSheet({ charge, today, busy, backdrop, onClose, onEdit, onPay, onUnpay, onDelete, onUploadBill, receipt, error, onReject, onConfirmReceipts }: {
+  receipt?: ReceiptSummary
+  error: string | null
+  onReject: (receiptId: string, reason: string) => Promise<boolean>
+  onConfirmReceipts: () => void
   charge: Charge
   today: string
   busy: boolean
@@ -815,6 +836,14 @@ function ChargeDetailSheet({ charge, today, busy, backdrop, onClose, onEdit, onP
     const url = await getPropertyDocUrl(charge.document_path)
     setOpeningDoc(false)
     if (url) window.open(url, '_blank')
+  }
+
+  async function openReceipt(receiptId: string) {
+    // La pestaña se abre antes de pedir la URL: si no, el celular la bloquea.
+    const tab = window.open('', '_blank')
+    const url = await getReceiptUrl(receiptId)
+    if (url && tab) { tab.opener = null; tab.location.href = url }
+    else tab?.close()
   }
 
   return (
@@ -864,6 +893,18 @@ function ChargeDetailSheet({ charge, today, busy, backdrop, onClose, onEdit, onP
           <p className="text-[11px] font-bold mb-1" style={{ color: 'var(--ink-3)' }}>Nota</p>
           <p className="text-sm" style={{ color: 'var(--ink-2)' }}>{charge.notes}</p>
         </div>
+      )}
+
+      {receipt && (
+        <>
+          {error && <p className="text-sm font-semibold mb-2" style={{ color: 'var(--coral-ink)' }}>{error}</p>}
+          <ReceiptList
+            summary={receipt} busy={busy}
+            canConfirm={charge.kind === 'rent' && receipt.active.length > 0
+              && (!charge.paid_date || receipt.total > (charge.paid_amount ?? receipt.total))}
+            onView={openReceipt} onReject={onReject} onConfirm={onConfirmReceipts}
+          />
+        </>
       )}
 
       {charge.document_path && (
