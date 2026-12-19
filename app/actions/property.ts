@@ -2,8 +2,11 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import { countsAsExpense, chargeExpenseDescription, KIND_LABEL, aseoDueDates, aseoRef, nextUtilityDueDate, utilityReminderRef, billChargeRef, type UtilityKind } from '@/lib/property-charges'
-import { rentDueDate, rentPeriodsToGenerate, rentRef, mortgageRef, type LeaseLike } from '@/lib/lease'
+import {
+  countsAsExpense, chargeExpenseDescription, KIND_LABEL, aseoDueDates, aseoRef, billChargeRef, type UtilityKind, pickEstimateToReplace,
+} from '@/lib/property-charges'
+import { generateLeaseChargesCore, generateUtilityRemindersCore } from '@/lib/property-generate'
+
 import { computeRentAdjustment, monthStart } from '@/lib/rent-adjustment'
 import { buildRentAdjustmentPdf } from '@/lib/rent-adjustment-pdf'
 import { applyRentAdjustmentCore } from '@/lib/rent-adjustment-apply'
@@ -601,76 +604,10 @@ export async function generateLeaseCharges(
   const { supabase, user } = await currentUser()
   if (!user) return { ok: false, error: 'No autenticado' }
 
-  const [{ data: lease }, { data: prop }] = await Promise.all([
-    supabase.from('lease_contracts')
-      .select('start_date, end_date, notice_days, rent_amount, rent_due_day, late_fee_per_day, termination_days, adjustment_kind, adjustment_months, last_adjustment_date')
-      .eq('user_id', user.id).eq('property_id', propertyId).eq('is_active', true).maybeSingle(),
-    supabase.from('properties')
-      .select('mortgage_amount, mortgage_due_day')
-      .eq('user_id', user.id).eq('id', propertyId).single(),
-  ])
-
-  if (!lease) return { ok: false, error: 'Primero registra el contrato de arriendo' }
-
-  const { data: existing } = await supabase
-    .from('property_charges')
-    .select('external_ref')
-    .eq('user_id', user.id).eq('property_id', propertyId)
-    .in('kind', ['rent', 'mortgage'])
-
-  const taken = new Set((existing ?? []).map(r => r.external_ref))
-  const periods = rentPeriodsToGenerate(lease as LeaseLike, today)
-  const rows: Record<string, unknown>[] = []
-
-  for (const { year, month } of periods) {
-    const rRef = rentRef(year, month)
-    if (!taken.has(rRef)) {
-      rows.push({
-        user_id: user.id, property_id: propertyId,
-        kind: 'rent', direction: 'in',
-        due_date: rentDueDate(lease as LeaseLike, year, month),
-        amount: lease.rent_amount,
-        // 'tenant': el que paga el arriendo es el arrendatario (a diferencia
-        // del dividendo de abajo, que sí sale de tu bolsillo). No cambia si
-        // suma o no a tu deuda — property-summary.ts filtra por 'direction',
-        // no por 'responsible' — solo en qué lista aparece (Del arrendatario,
-        // no Tuyos).
-        responsible: 'tenant', external_ref: rRef,
-        period_year: year, period_month: month,
-      })
-    }
-
-    // El dividendo solo se genera si la propiedad tiene monto y día cargados.
-    const mRef = mortgageRef(year, month)
-    if (prop?.mortgage_amount && prop.mortgage_due_day && !taken.has(mRef)) {
-      const lastDay = new Date(year, month, 0).getDate()
-      const day = Math.min(prop.mortgage_due_day, lastDay)
-      const dueDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-      // Solo lo damos por cobrado si la fecha ya pasó — un dividendo que vence
-      // en tres semanas no se descontó todavía.
-      const yaVencio = dueDate <= today
-      rows.push({
-        user_id: user.id, property_id: propertyId,
-        kind: 'mortgage', direction: 'out',
-        due_date: dueDate,
-        amount: prop.mortgage_amount,
-        responsible: 'owner', external_ref: mRef,
-        period_year: year, period_month: month,
-        auto_debit: true,
-        paid_date: yaVencio ? dueDate : null,
-        paid_amount: yaVencio ? prop.mortgage_amount : null,
-        confirmed: false,
-      })
-    }
-  }
-
-  if (rows.length === 0) return { ok: true, created: 0 }
-
-  const { error } = await supabase.from('property_charges').insert(rows)
-  if (error) return { ok: false, error: error.message }
-
-  revalidatePath('/propiedad')
-  return { ok: true, created: rows.length }
+  const res = await generateLeaseChargesCore(supabase, user.id, propertyId, today)
+  if (!res.ok) return res
+  if (res.created.length > 0) revalidatePath('/propiedad')
+  return { ok: true, created: res.created.length }
 }
 
 // ── P3: boletas de luz y agua ───────────────────────────────────────────────
@@ -764,80 +701,9 @@ export async function generateUtilityReminders(
   const { supabase, user } = await currentUser()
   if (!user) return { ok: false, error: 'No autenticado' }
 
-  const created: string[] = []
-  const rows: Record<string, unknown>[] = []
-
-  for (const kind of ['electricity', 'water', 'gastos_comunes'] as const) {
-    // El último cobro conocido de este tipo, real o estimado — de ahí sale
-    // tanto el monto base (siempre de una boleta real; ver más abajo) como
-    // la fecha desde la que se cuenta el próximo mes.
-    const { data: last } = await supabase
-      .from('property_charges')
-      .select('due_date, amount, is_estimate, responsible')
-      .eq('user_id', user.id).eq('property_id', propertyId).eq('kind', kind)
-      .order('due_date', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-
-    if (!last) continue // nunca se cargó una boleta real: no hay de dónde estimar
-    if (last.is_estimate) continue // ya hay un recordatorio pendiente para el próximo período
-
-    const dueDate = nextUtilityDueDate(last.due_date)
-    const year  = Number(dueDate.slice(0, 4))
-    const month = Number(dueDate.slice(5, 7))
-    const ref   = utilityReminderRef(kind, year, month)
-
-    // Estas cuentas cambian cada mes (gastos comunes: $91.073 → $87.141), así
-    // que copiar solo la última boleta deja un estimado que casi nunca acierta.
-    // Se promedian hasta las 3 últimas boletas REALES (nunca estimados).
-    const { data: recent } = await supabase
-      .from('property_charges')
-      .select('amount')
-      .eq('user_id', user.id).eq('property_id', propertyId).eq('kind', kind)
-      .eq('is_estimate', false)
-      .order('due_date', { ascending: false })
-      .limit(3)
-    const amounts = (recent ?? []).map(r => r.amount as number).filter(a => a > 0)
-    const estimatedAmount = amounts.length > 0
-      ? Math.round(amounts.reduce((a, b) => a + b, 0) / amounts.length)
-      : last.amount
-
-    rows.push({
-      user_id: user.id, property_id: propertyId,
-      kind, direction: 'out' as const,
-      due_date: dueDate,
-      amount: estimatedAmount,
-      // Hereda de la última boleta real, no un fijo 'tenant': para gastos
-      // comunes quién paga se elige al subir la boleta (ver saveUtilityBill),
-      // así que el siguiente recordatorio estimado debe seguir esa misma
-      // elección en vez de revertir a un supuesto que puede estar equivocado.
-      responsible: (last.responsible === 'owner' ? 'owner' as const : 'tenant' as const),
-      is_estimate: true,
-      external_ref: ref,
-      period_year: year, period_month: month,
-      notes: amounts.length > 1
-        ? `Estimado — promedio de tus últimas ${amounts.length} boletas; monto y fecha son un cálculo. Súbela cuando llegue.`
-        : 'Estimado — monto y fecha son un cálculo, no la boleta real. Súbela cuando llegue.',
-    })
-    created.push(
-      kind === 'electricity' ? 'Luz (estimado)'
-        : kind === 'water' ? 'Agua (estimado)'
-        : 'Gastos comunes (estimado)'
-    )
-  }
-
-  if (rows.length === 0) return { ok: true, created: [] }
-
-  // Índice único (user_id, property_id, kind, external_ref) evita duplicar si
-  // dos pestañas corren esto a la vez.
-  const { error } = await supabase.from('property_charges').insert(rows)
-  if (error) {
-    if (error.code === '23505') return { ok: true, created: [] } // otra pestaña ya lo creó
-    return { ok: false, error: error.message }
-  }
-
-  revalidatePath('/propiedad')
-  return { ok: true, created }
+  const res = await generateUtilityRemindersCore(supabase, user.id, propertyId, today)
+  if (res.ok && res.created.length > 0) revalidatePath('/propiedad')
+  return res
 }
 
 export interface SaveUtilityBillInput {
@@ -932,24 +798,19 @@ export async function saveUtilityBill(
     period_month:  month,
   }
 
-  // Si hay un recordatorio automático pendiente de este tipo (ver
-  // generateUtilityReminders), la boleta real lo reemplaza en vez de sumar
-  // una fila aparte — si no, la boleta real quedaría duplicada junto al
-  // estimado que la generó, mostrando dos cuentas de luz el mismo mes.
-  const { data: estimate } = await supabase
-    .from('property_charges')
-    .select('id')
-    .eq('user_id', user.id).eq('property_id', input.propertyId)
-    .eq('kind', input.kind).eq('is_estimate', true)
-    .is('paid_date', null)
-    .order('due_date', { ascending: true })
-    .limit(1)
-    .maybeSingle()
+  // Si hay un recordatorio automático pendiente de este mes, la boleta real lo
+  // reemplaza en vez de sumar una fila aparte. Si la boleta de este período ya
+  // existe (se sube corregida), se actualiza esa y no se toca ningún estimado.
+  const [{ data: existingBill }, { data: estimates }] = await Promise.all([
+    supabase.from('property_charges').select('id')
+      .eq('user_id', user.id).eq('property_id', input.propertyId)
+      .eq('kind', input.kind).eq('external_ref', row.external_ref).maybeSingle(),
+    supabase.from('property_charges').select('id, due_date')
+      .eq('user_id', user.id).eq('property_id', input.propertyId)
+      .eq('kind', input.kind).eq('is_estimate', true).is('paid_date', null),
+  ])
+  const estimate = existingBill ? null : pickEstimateToReplace(estimates ?? [], input.dueDate)
 
-  // Sin estimado pendiente que reemplazar (ej. ya se había resuelto ese mes
-  // y ahora se sube una boleta corregida): upsert por external_ref en vez de
-  // insert — vuelve a subir la boleta del MISMO período y actualiza la fila
-  // existente en vez de chocar con property_charges_external_ref_uniq.
   const { error } = estimate
     ? await supabase.from('property_charges').update(row).eq('id', estimate.id).eq('user_id', user.id)
     : await supabase.from('property_charges').upsert(row, { onConflict: 'user_id,property_id,kind,external_ref' })

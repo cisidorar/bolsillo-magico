@@ -98,7 +98,8 @@ export function lateFee(c: LeaseLike, dueDate: string, paidOrToday: string): num
 }
 
 /**
- * ¿La mora ya da derecho a pedir el término del contrato?
+ * ¿La mora ya da derecho a pedir el término del contrato? El contrato dice "si
+ * el retardo excediere los 30 días": el día 30 todavía no.
  * Devuelve los días de atraso y si se cruzó el umbral.
  */
 export function terminationRight(c: LeaseLike, dueDate: string, today: string): {
@@ -106,7 +107,7 @@ export function terminationRight(c: LeaseLike, dueDate: string, today: string): 
 } {
   const daysLate = Math.max(0, daysBetween(dueDate, today))
   const threshold = c.termination_days ?? null
-  return { daysLate, entitled: threshold !== null && daysLate >= threshold, threshold }
+  return { daysLate, entitled: threshold !== null && daysLate > threshold, threshold }
 }
 
 /**

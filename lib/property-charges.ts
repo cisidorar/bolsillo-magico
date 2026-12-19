@@ -130,6 +130,60 @@ export function nextUtilityDueDate(lastDueDate: string): string {
   return `${ny}-${String(nm).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 
+/** Meses hacia atrás que se rellenan si nadie generó los estimados. */
+const UTILITY_CATCHUP_MONTHS = 2
+
+/**
+ * Vencimientos estimados que faltan de una cuenta (luz, agua o gastos comunes).
+ *
+ * Antes solo se creaba el mes siguiente cuando el último cobro era una boleta
+ * real: si nadie cargaba diciembre, el estimado de diciembre frenaba todo y
+ * enero no aparecía nunca. Ahora cada mes tiene su cobro hasta el mes en curso
+ * (y al menos el siguiente a la última boleta real), haya o no boletas.
+ *
+ * El día sale de la última boleta real, con el mes recortado a su último día.
+ */
+export function utilityDueDatesToGenerate(
+  existingDueDates: string[],
+  lastRealDueDate: string,
+  todayStr: string,
+): string[] {
+  const index = (d: string) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)) - 1
+  const taken = new Set(existingDueDates.map(index))
+  const lastReal = index(lastRealDueDate)
+  const today = index(todayStr)
+  const day = Number(lastRealDueDate.slice(8, 10))
+
+  const out: string[] = []
+  for (let i = Math.max(lastReal + 1, today - UTILITY_CATCHUP_MONTHS); i <= Math.max(today, lastReal + 1); i++) {
+    if (taken.has(i)) continue
+    const year = Math.floor(i / 12)
+    const month = (i % 12) + 1
+    const lastDay = new Date(year, month, 0).getDate()
+    out.push(`${year}-${String(month).padStart(2, '0')}-${String(Math.min(day, lastDay)).padStart(2, '0')}`)
+  }
+  return out
+}
+
+/** Distancia máxima para considerar que un estimado de otro mes es la misma cuenta. */
+const ESTIMATE_MATCH_DAYS = 20
+
+/**
+ * Cuál estimado pendiente reemplaza una boleta real: el de su mismo mes; si no
+ * hay, el más cercano dentro de 20 días (un vencimiento que se corrió de mes).
+ * Antes se tomaba el más antiguo, y con dos meses pendientes la boleta quedaba
+ * en el mes equivocado.
+ */
+export function pickEstimateToReplace<T extends { due_date: string }>(estimates: T[], dueDate: string): T | null {
+  const sameMonth = estimates.find(e => e.due_date.slice(0, 7) === dueDate.slice(0, 7))
+  if (sameMonth) return sameMonth
+  const near = estimates
+    .map(e => ({ e, gap: Math.abs(daysBetween(e.due_date, dueDate)) }))
+    .filter(x => x.gap <= ESTIMATE_MATCH_DAYS)
+    .sort((a, b) => a.gap - b.gap)
+  return near[0]?.e ?? null
+}
+
 /** Tipos de boleta recurrente con recordatorio automático + carga por PDF (ver UtilityBillUploader). */
 export type UtilityKind = 'electricity' | 'water' | 'gastos_comunes'
 

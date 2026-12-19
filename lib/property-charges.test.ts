@@ -4,6 +4,7 @@ import {
   chargeTotal, chargeStatus, chargeOutstanding, daysBetween,
   estimateArrears, aseoDueDates, aseoRef, propertyHealth, nextDue,
   mortgageProgress, nextUtilityDueDate, utilityReminderRef, billChargeRef, type ChargeLike,
+  utilityDueDatesToGenerate, pickEstimateToReplace,
 } from './property-charges'
 
 const TODAY = '2026-09-03'
@@ -381,5 +382,42 @@ describe('countsAsExpense', () => {
 describe('chargeExpenseDescription', () => {
   it('usa el período si existe, si no el vencimiento', () => {
     expect(chargeExpenseDescription({ kind: 'aseo', period_month: null, period_year: null, due_date: '2026-09-30' })).toMatch(/^Derechos de aseo · sep/)
+  })
+})
+
+describe('utilityDueDatesToGenerate', () => {
+  it('crea enero aunque diciembre siga siendo un estimado', () => {
+    expect(utilityDueDatesToGenerate(['2026-11-20', '2026-12-20'], '2026-11-20', '2027-01-01'))
+      .toEqual(['2027-01-20'])
+  })
+
+  it('con la boleta del mes cargada, deja listo el mes siguiente', () => {
+    expect(utilityDueDatesToGenerate(['2026-12-20'], '2026-12-20', '2026-12-21'))
+      .toEqual(['2027-01-20'])
+  })
+
+  it('no duplica lo que ya existe', () => {
+    expect(utilityDueDatesToGenerate(['2026-11-20', '2026-12-20'], '2026-11-20', '2026-12-19')).toEqual([])
+  })
+
+  it('rellena a lo más dos meses atrás', () => {
+    expect(utilityDueDatesToGenerate(['2026-05-31'], '2026-05-31', '2026-12-01'))
+      .toEqual(['2026-10-31', '2026-11-30', '2026-12-31'])
+  })
+})
+
+describe('pickEstimateToReplace', () => {
+  const estimates = [{ id: 'dic', due_date: '2026-12-20' }, { id: 'ene', due_date: '2027-01-20' }]
+
+  it('elige el estimado del mismo mes, no el más antiguo', () => {
+    expect(pickEstimateToReplace(estimates, '2027-01-22')?.id).toBe('ene')
+  })
+
+  it('acepta un vencimiento que se corrió pocos días al mes siguiente', () => {
+    expect(pickEstimateToReplace([estimates[0]], '2027-01-02')?.id).toBe('dic')
+  })
+
+  it('no toca un estimado lejano', () => {
+    expect(pickEstimateToReplace([estimates[0]], '2027-02-20')).toBeNull()
   })
 })

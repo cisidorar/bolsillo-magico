@@ -114,9 +114,15 @@ describe('terminationRight', () => {
     expect(r.entitled).toBe(false)
   })
 
-  it('da derecho a término al cumplirse el umbral', () => {
+  it('el día 30 todavía no: el contrato exige exceder los 30 días', () => {
     const r = terminationRight(CONTRATO, '2026-09-05', '2026-10-05')
     expect(r.daysLate).toBe(30)
+    expect(r.entitled).toBe(false)
+  })
+
+  it('da derecho a término al exceder el umbral', () => {
+    const r = terminationRight(CONTRATO, '2026-09-05', '2026-10-06')
+    expect(r.daysLate).toBe(31)
     expect(r.entitled).toBe(true)
     expect(r.threshold).toBe(30)
   })
