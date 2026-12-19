@@ -3,8 +3,8 @@
 // La página del arrendatario habla como la web pública: la marca, un titular que
 // dice qué falta, una tarjeta con lo que toca ahora y el resto en filas.
 
-import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Paperclip, ShieldCheck } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Paperclip, ShieldCheck, X } from 'lucide-react'
 import { Wordmark } from '@/components/site/SiteChrome'
 import { formatCLP } from '@/lib/utils'
 import { MAX_FILE_BYTES } from '@/lib/tenant-file'
@@ -72,7 +72,7 @@ async function post(url: string, body: FormData | object) {
   return data
 }
 
-type Sent = { lines: { label: string; amount: number }[]; paidOn: string }
+type Sent = { lines: { label: string; amount: number; paidOn: string }[] }
 
 export default function TenantPortal() {
   const [token, setToken] = useState('')
@@ -80,6 +80,8 @@ export default function TenantPortal() {
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [sent, setSent] = useState<Sent | null>(null)
+  /** Subiendo varios a la vez, sin partir de una cuenta. */
+  const [many, setMany] = useState(false)
 
   const load = useCallback(async (key: string) => {
     try { setData(await post('/api/depto', { token: key })); setError(null) }
@@ -99,12 +101,14 @@ export default function TenantPortal() {
   }, [load])
 
   // Cada pantalla parte desde arriba.
-  useEffect(() => { window.scrollTo(0, 0) }, [selected, sent])
+  useEffect(() => { window.scrollTo(0, 0) }, [selected, many, sent])
 
   const items = data?.items ?? []
   const item = items.find(i => i.id === selected) ?? null
   const pending = items.filter(isPending)
   const next = pending[0]
+  const uploading = many || !!item
+  const open = (id: string) => { setSent(null); setSelected(id) }
   // Primero lo que falta, después lo que está en espera y al final lo enviado.
   const order = (i: TenantItem) => (isPending(i) ? 0 : isDone(i) ? 2 : 1)
   const rest = items.filter(i => i !== next).sort((a, b) => order(a) - order(b))
@@ -112,8 +116,10 @@ export default function TenantPortal() {
   let headline = 'Tus comprobantes.'
   let intro = 'Paga como siempre y envía aquí el comprobante.'
   if (error) headline = 'No pudimos abrir tu página.'
-  else if (sent) { headline = 'Recibimos tu comprobante.'; intro = 'Quedó registrado. Quien te arrienda ya puede verlo.' }
+  else if (sent && !uploading) {
+    headline = sent.lines.length > 1 ? `Recibimos tus ${sent.lines.length} comprobantes.` : 'Recibimos tu comprobante.'; intro = 'Quedó registrado. Quien te arrienda ya puede verlo.' }
   else if (item) { headline = `Sube el comprobante ${WITH_ARTICLE[item.kind] ?? ''}.`; intro = 'Una foto, una captura o el PDF sirven.' }
+  else if (many) { headline = 'Sube tus comprobantes.'; intro = 'Elígelos todos juntos y marca de qué es cada uno.' }
   else if (data) {
     if (pending.length === 1) headline = `Falta el comprobante ${WITH_ARTICLE[next.kind] ?? ''}.`
     else if (pending.length > 1) headline = `Faltan ${pending.length} comprobantes.`
@@ -131,7 +137,7 @@ export default function TenantPortal() {
             {data || error ? headline : 'Tus comprobantes.'}
           </h1>
           {!error && <p className="mt-4 text-lg leading-relaxed max-w-[40ch]" style={{ color: 'var(--ink-2)' }}>{intro}</p>}
-          {!error && !item && !sent && (
+          {!error && !uploading && !sent && (
             <p className="mt-3 inline-flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--ink-2)' }}>
               <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--primary-text)' }} aria-hidden />
               Sin crear cuenta ni pedir la clave de tu banco.
@@ -156,36 +162,38 @@ export default function TenantPortal() {
             </div>
           )}
 
-          {data && !error && item && (
+          {data && !error && uploading && (
             <UploadForm
-              key={item.id} item={item} items={items} today={data.today} token={token}
-              onBack={() => setSelected(null)}
-              onDone={async summary => { await load(token); setSelected(null); setSent(summary) }}
+              key={item?.id ?? 'varios'} first={item} items={items} today={data.today} token={token}
+              onBack={() => { setSelected(null); setMany(false) }}
+              onSent={async (summary, complete) => {
+                await load(token)
+                if (complete) { setSelected(null); setMany(false); setSent(summary) }
+              }}
               onNotIssued={async () => { await load(token); setSelected(null) }}
             />
           )}
 
-          {data && !error && !item && sent && (
+          {data && !error && !uploading && sent && (
             <div className="card p-5 lg:p-6 lp-pop" style={cardShadow} role="status">
               <span className="w-12 h-12 rounded-full flex items-center justify-center"
                 style={{ background: 'color-mix(in srgb, var(--mint) 18%, var(--surface))' }}>
                 <Check className="w-6 h-6" strokeWidth={2.5} style={{ color: 'var(--mint-ink)' }} aria-hidden />
               </span>
-              <dl className="mt-5 space-y-3">
+              <ul className="mt-5 space-y-3">
                 {sent.lines.map(l => (
-                  <div key={l.label} className="flex items-baseline justify-between gap-3">
-                    <dt className="text-sm font-semibold" style={{ color: 'var(--ink)' }}>{l.label}</dt>
-                    <dd className="text-2xl font-semibold tabular-nums" style={{ ...display, color: 'var(--primary-text)' }}>{formatCLP(l.amount)}</dd>
-                  </div>
+                  <li key={l.label} className="flex items-center justify-between gap-3">
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold" style={{ color: 'var(--ink)' }}>{l.label}</span>
+                      <span className="block text-xs" style={{ color: 'var(--ink-2)' }}>Pagado el {shortDay(l.paidOn)}</span>
+                    </span>
+                    <span className="text-2xl font-semibold tabular-nums shrink-0" style={{ ...display, color: 'var(--primary-text)' }}>{formatCLP(l.amount)}</span>
+                  </li>
                 ))}
-                <div className="flex items-baseline justify-between gap-3">
-                  <dt className="text-sm" style={{ color: 'var(--ink-2)' }}>Fecha de pago</dt>
-                  <dd className="text-sm font-bold" style={{ color: 'var(--ink)' }}>{shortDay(sent.paidOn)}</dd>
-                </div>
-              </dl>
+              </ul>
               {next ? (
                 <>
-                  <button onClick={() => { setSent(null); setSelected(next.id) }} className={primaryButton + ' mt-6'}>
+                  <button onClick={() => open(next.id)} className={primaryButton + ' mt-6'}>
                     Seguir con lo que falta
                   </button>
                   <button onClick={() => setSent(null)} className={`w-full min-h-[44px] mt-2 rounded-xl text-sm font-bold ${focusRing}`} style={{ color: 'var(--primary-text)' }}>
@@ -198,7 +206,7 @@ export default function TenantPortal() {
             </div>
           )}
 
-          {data && !error && !item && !sent && (
+          {data && !error && !uploading && !sent && (
             <div className="card p-5 lg:p-6 lp-hero-in" style={{ ...cardShadow, ['--i' as string]: 1 }}>
               {next ? (
                 <>
@@ -217,8 +225,8 @@ export default function TenantPortal() {
                   {next.reason && (
                     <p className="mt-3 rounded-2xl px-4 py-3 text-sm" style={{ background: 'var(--surface-2)', color: 'var(--ink)' }}>«{next.reason}»</p>
                   )}
-                  <button onClick={() => setSelected(next.id)} className={primaryButton + ' mt-5'}>
-                    Subir comprobante <ArrowRight className="w-4 h-4" aria-hidden />
+                  <button onClick={() => (pending.length > 1 ? setMany(true) : setSelected(next.id))} className={primaryButton + ' mt-5'}>
+                    {pending.length > 1 ? 'Subir comprobantes' : 'Subir comprobante'} <ArrowRight className="w-4 h-4" aria-hidden />
                   </button>
                 </>
               ) : items.length === 0 ? (
@@ -229,7 +237,7 @@ export default function TenantPortal() {
 
               {rest.length > 0 && (
                 <ul className={next ? 'mt-6 space-y-2' : items.length ? 'mt-4 space-y-2' : 'space-y-2'}>
-                  {rest.map(i => <Row key={i.id} item={i} today={data.today} onOpen={() => setSelected(i.id)} />)}
+                  {rest.map(i => <Row key={i.id} item={i} today={data.today} onOpen={() => open(i.id)} />)}
                 </ul>
               )}
             </div>
@@ -277,120 +285,232 @@ function Row({ item, today, onOpen }: { item: TenantItem; today: string; onOpen:
   )
 }
 
-function UploadForm({ item, items, today, token, onBack, onDone, onNotIssued }: {
-  item: TenantItem; items: TenantItem[]; today: string; token: string
-  onBack: () => void; onDone: (sent: Sent) => void; onNotIssued: () => void
+/**
+ * El día del archivo: una captura se toma al pagar, así que casi siempre es la
+ * fecha del pago. Él la ve y la puede cambiar.
+ */
+function fileDay(file: File, today: string) {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(file.lastModified)
+  const age = (date(today).getTime() - date(day).getTime()) / 86_400_000
+  return age >= 0 && age <= 90 ? day : today
+}
+
+/** Un archivo elegido, con las cuentas que cubre y lo que escribió de cada una. */
+interface Draft {
+  key: number
+  file: File
+  preview: string | null
+  amounts: Record<string, string>
+  paidOn: string
+}
+
+const field = `w-full min-w-0 min-h-[48px] px-4 rounded-2xl ${focusRing}`
+const fieldStyle = { background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--border)' }
+const suggested = (i: TenantItem) => String(i.state === 'incompleto' ? i.missing : i.amount ?? '')
+
+function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }: {
+  /** La cuenta desde la que entró; null si viene a subir varias. */
+  first: TenantItem | null
+  items: TenantItem[]; today: string; token: string
+  onBack: () => void
+  /** Algo se envió. `complete` = no quedó nada por reintentar. */
+  onSent: (sent: Sent, complete: boolean) => Promise<void>
+  onNotIssued: () => void
 }) {
-  const suggested = (i: TenantItem) => String(i.state === 'incompleto' ? i.missing : i.amount ?? '')
-  const [file, setFile] = useState<File | null>(null)
-  const [amounts, setAmounts] = useState<Record<string, string>>({ [item.id]: suggested(item) })
-  const [paidOn, setPaidOn] = useState(today)
+  const [drafts, setDrafts] = useState<Draft[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [preview, setPreview] = useState<string | null>(null)
-  useEffect(() => {
-    if (!file?.type.startsWith('image/')) { setPreview(null); return }
-    const url = URL.createObjectURL(file)
-    setPreview(url)
-    return () => URL.revokeObjectURL(url)
-  }, [file])
-  const others = items.filter(i => i.id !== item.id && i.state !== 'confirmado' && i.state !== 'recibido' && i.state !== 'por_confirmar')
-  const chosen = items.filter(i => i.id in amounts)
-  const complete = !!file && chosen.every(i => Number(amounts[i.id]) > 0)
+  const [zoom, setZoom] = useState<string | null>(null)
+  const nextKey = useRef(0)
+  const urls = useRef<string[]>([])
+  useEffect(() => () => urls.current.forEach(u => URL.revokeObjectURL(u)), [])
 
-  async function run(action: () => Promise<unknown>, done: () => void) {
-    setBusy(true); setError(null)
-    try { await action(); done() }
-    catch (e) { setError((e as Error).message) }
-    finally { setBusy(false) }
+  // Se ofrecen las cuentas que faltan y la que eligió; las ya enviadas, desde su fila.
+  const options = items.filter(i => i.id === first?.id || (!isDone(i) && i.state !== 'confirmado'))
+  const taken = new Set(drafts.flatMap(d => Object.keys(d.amounts)))
+  const complete = drafts.length > 0 && drafts.every(d => {
+    const list = Object.values(d.amounts)
+    return list.length > 0 && list.every(v => Number(v) > 0)
+  })
+
+  function add(files: FileList | null) {
+    if (!files?.length) return
+    setError(null)
+    setDrafts(current => {
+      const added = Array.from(files).map((file, n): Draft => {
+        const preview = file.type.startsWith('image/') ? URL.createObjectURL(file) : null
+        if (preview) urls.current.push(preview)
+        // La primera hereda la cuenta desde la que entró (o la única que falta).
+        const only = current.length === 0 && n === 0 ? first ?? (options.length === 1 ? options[0] : null) : null
+        return { key: nextKey.current++, file, preview, paidOn: fileDay(file, today), amounts: only ? { [only.id]: suggested(only) } : {} }
+      })
+      return [...current, ...added]
+    })
   }
 
-  const send = () => run(async () => {
-    let upload: Blob
-    try { upload = await shrinkImage(file!) }
-    catch { throw new Error('No se pudo leer la foto. Prueba con una captura de pantalla o un PDF.') }
-    if (upload.size > MAX_FILE_BYTES) throw new Error('El archivo pesa más de 4 MB')
-    const form = new FormData()
-    form.set('token', token)
-    form.set('file', upload, 'comprobante')
-    form.set('paidOn', paidOn)
-    form.set('entries', JSON.stringify(chosen.map(i => ({ chargeId: i.id, amount: Number(amounts[i.id]) }))))
-    await post('/api/depto/upload', form)
-  }, () => onDone({ paidOn, lines: chosen.map(i => ({ label: title(i), amount: Number(amounts[i.id]) })) }))
+  const update = (key: number, change: (d: Draft) => Draft) =>
+    setDrafts(list => list.map(d => (d.key === key ? change(d) : d)))
 
-  const field = `w-full min-h-[52px] px-4 rounded-2xl ${focusRing}`
-  const fieldStyle = { background: 'var(--surface-2)', color: 'var(--ink)', border: '1px solid var(--border)' }
+  const toggle = (key: number, i: TenantItem) => update(key, d => {
+    const amounts = { ...d.amounts }
+    if (i.id in amounts) delete amounts[i.id]
+    else amounts[i.id] = suggested(i)
+    return { ...d, amounts }
+  })
+
+  async function send() {
+    setBusy(true); setError(null)
+    const sent: Sent['lines'] = []
+    const done = new Set<number>()
+    let failure: string | null = null
+    for (const d of drafts) {
+      try {
+        let upload: Blob
+        try { upload = await shrinkImage(d.file) }
+        catch { throw new Error('No se pudo leer una foto. Prueba con una captura de pantalla o un PDF.') }
+        if (upload.size > MAX_FILE_BYTES) throw new Error('Un archivo pesa más de 4 MB')
+        const form = new FormData()
+        form.set('token', token)
+        form.set('file', upload, 'comprobante')
+        form.set('paidOn', d.paidOn)
+        form.set('entries', JSON.stringify(Object.entries(d.amounts).map(([chargeId, v]) => ({ chargeId, amount: Number(v) }))))
+        await post('/api/depto/upload', form)
+        done.add(d.key)
+        for (const [id, v] of Object.entries(d.amounts)) {
+          const i = items.find(x => x.id === id)!
+          sent.push({ label: title(i), amount: Number(v), paidOn: d.paidOn })
+        }
+      } catch (e) { failure = (e as Error).message; break }
+    }
+    // Lo que sí llegó sale de la lista; lo demás queda listo para reintentar.
+    setDrafts(list => list.filter(d => !done.has(d.key)))
+    if (sent.length) await onSent({ lines: sent }, !failure)
+    if (failure) setError(sent.length ? `Se enviaron ${sent.length}. El resto no: ${failure}` : failure)
+    setBusy(false)
+  }
+
+  const single = first && drafts.length === 0
 
   return (
-    <form className="card p-5 lg:p-6 space-y-5 lp-pop" style={cardShadow} onSubmit={e => { e.preventDefault(); void send() }}>
+    <form className="card p-5 lg:p-6 space-y-4 lp-pop" style={cardShadow} onSubmit={e => { e.preventDefault(); void send() }}>
       <div className="flex items-center justify-between gap-3">
         <button type="button" onClick={onBack} className={`flex items-center gap-1.5 text-sm font-bold min-h-[44px] -my-3 rounded-xl ${focusRing}`} style={{ color: 'var(--primary-text)' }}>
           <ArrowLeft className="w-4 h-4" aria-hidden /> Volver
         </button>
-        <h2 className="text-sm font-bold text-right" style={{ fontFamily: 'var(--font-jakarta), sans-serif', color: 'var(--ink)' }}>{title(item)}</h2>
+        {first && <p className="text-sm font-bold text-right" style={{ color: 'var(--ink)' }}>{title(first)}</p>}
       </div>
 
-      {item.reason && <p className="rounded-2xl px-4 py-3 text-sm" style={{ background: 'var(--surface-2)', color: 'var(--ink)' }}>«{item.reason}»</p>}
+      {first?.reason && <p className="rounded-2xl px-4 py-3 text-sm" style={{ background: 'var(--surface-2)', color: 'var(--ink)' }}>«{first.reason}»</p>}
 
-      <label className="flex flex-col items-center justify-center gap-2 min-h-[132px] px-4 py-5 rounded-2xl cursor-pointer text-center focus-within:outline focus-within:outline-2 focus-within:outline-offset-2"
-        style={{ background: 'var(--primary-soft)', border: '1.5px dashed var(--primary-text)' }}>
-        {preview
-          // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={preview} alt="Vista previa del comprobante" className="max-h-40 rounded-xl" />
-          : file
-            ? <Check className="w-6 h-6" style={{ color: 'var(--primary-text)' }} aria-hidden />
-            : <Paperclip className="w-6 h-6" style={{ color: 'var(--primary-text)' }} aria-hidden />}
-        <span className="max-w-full truncate text-base font-bold" style={{ color: 'var(--primary-text)' }}>
-          {file ? file.name : 'Adjuntar comprobante'}
-        </span>
-        <span className="text-xs" style={{ color: 'var(--ink-2)' }}>{file ? 'Toca para cambiarlo' : 'Foto, captura o PDF'}</span>
-        <input type="file" accept="image/*,application/pdf" className="sr-only"
-          onChange={e => { setFile(e.target.files?.[0] ?? null); setError(null) }} />
-      </label>
+      {drafts.map((d, n) => (
+        <fieldset key={d.key} className="rounded-2xl p-3 space-y-3 min-w-0" style={{ background: 'var(--surface-2)' }}>
+          <legend className="sr-only">Comprobante {n + 1}</legend>
+          <div className="flex gap-3">
+            {d.preview ? (
+              <button type="button" onClick={() => setZoom(d.preview)} aria-label={`Ver en grande el comprobante ${n + 1}`}
+                className={`w-24 h-32 shrink-0 rounded-xl overflow-hidden ${focusRing}`} style={{ background: 'var(--surface)' }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={d.preview} alt="" className="w-full h-full object-cover object-top" />
+              </button>
+            ) : (
+              <span className="w-24 h-32 shrink-0 rounded-xl flex items-center justify-center text-xs font-bold" style={{ background: 'var(--surface)', color: 'var(--ink-2)' }}>PDF</span>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>¿De qué es?</p>
+                <button type="button" disabled={busy} onClick={() => setDrafts(list => list.filter(x => x.key !== d.key))}
+                  aria-label={`Quitar el comprobante ${n + 1}`}
+                  className={`w-11 h-11 -m-2 flex items-center justify-center rounded-xl ${focusRing}`} style={{ color: 'var(--ink-2)' }}>
+                  <X className="w-4 h-4" aria-hidden />
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2 mt-2">
+                {options.map(i => {
+                  const on = i.id in d.amounts
+                  if (!on && taken.has(i.id)) return null
+                  return (
+                    <button key={i.id} type="button" aria-pressed={on} onClick={() => toggle(d.key, i)}
+                      className={`min-h-[44px] px-3 rounded-xl text-sm font-bold ${on ? 'cta-primary' : ''} ${focusRing}`}
+                      style={on ? undefined : { background: 'var(--surface)', color: 'var(--ink)' }}>
+                      {i.label}{i.month !== today.slice(0, 7) ? ` de ${monthName(i.month)}` : ''}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
 
-      {chosen.map(i => (
-        <label key={i.id} className="block text-sm font-semibold" style={{ color: 'var(--ink-2)' }}>
-          Monto pagado{chosen.length > 1 ? ` · ${i.label}` : ''}
-          <input inputMode="numeric" className={field + ' mt-1.5 text-2xl font-semibold tabular-nums'} style={{ ...fieldStyle, fontFamily: 'var(--font-fredoka), sans-serif' }}
-            value={amounts[i.id] ? formatCLP(Number(amounts[i.id])) : ''}
-            onChange={e => setAmounts(a => ({ ...a, [i.id]: e.target.value.replace(/\D/g, '').slice(0, 8) }))} />
-        </label>
+          {Object.keys(d.amounts).length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {Object.entries(d.amounts).map(([id, v]) => {
+                const i = items.find(x => x.id === id)
+                return (
+                  <label key={id} className="block text-xs font-semibold" style={{ color: 'var(--ink-2)' }}>
+                    Monto{Object.keys(d.amounts).length > 1 ? ` · ${i?.label}` : ''}
+                    <input inputMode="numeric" className={field + ' mt-1 text-xl font-semibold tabular-nums'}
+                      style={{ ...fieldStyle, fontFamily: 'var(--font-fredoka), sans-serif' }}
+                      value={v ? formatCLP(Number(v)) : ''} placeholder="$"
+                      onChange={e => update(d.key, x => ({ ...x, amounts: { ...x.amounts, [id]: e.target.value.replace(/\D/g, '').slice(0, 8) } }))} />
+                  </label>
+                )
+              })}
+              <label className="block text-xs font-semibold" style={{ color: 'var(--ink-2)' }}>
+                Fecha del pago
+                <input type="date" max={today} value={d.paidOn} className={field + ' mt-1 text-base'} style={fieldStyle}
+                  onChange={e => update(d.key, x => ({ ...x, paidOn: e.target.value }))} />
+              </label>
+            </div>
+          )}
+        </fieldset>
       ))}
 
-      <label className="block text-sm font-semibold" style={{ color: 'var(--ink-2)' }}>
-        Fecha del pago
-        <input type="date" max={today} value={paidOn} onChange={e => setPaidOn(e.target.value)} className={field + ' mt-1.5 text-base'} style={fieldStyle} />
+      <label className={`flex items-center justify-center gap-3 px-4 rounded-2xl cursor-pointer text-center focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 ${drafts.length ? 'min-h-[56px]' : 'flex-col py-8'}`}
+        style={{ background: 'var(--primary-soft)', border: '1.5px dashed var(--primary-text)' }}>
+        <Paperclip className={drafts.length ? 'w-4 h-4' : 'w-7 h-7'} style={{ color: 'var(--primary-text)' }} aria-hidden />
+        <span className="text-base font-bold" style={{ color: 'var(--primary-text)' }}>
+          {drafts.length ? 'Agregar otro' : single ? 'Adjuntar comprobante' : 'Elegir las capturas'}
+        </span>
+        {!drafts.length && (
+          <span className="text-xs" style={{ color: 'var(--ink-2)' }}>
+            {single ? 'Foto, captura o PDF' : 'Puedes marcar varias a la vez. También sirven PDF.'}
+          </span>
+        )}
+        <input type="file" accept="image/*,application/pdf" multiple className="sr-only" disabled={busy}
+          onChange={e => { add(e.target.files); e.target.value = '' }} />
       </label>
-
-      {others.length > 0 && (
-        <fieldset>
-          <legend className="text-sm font-semibold mb-2" style={{ color: 'var(--ink-2)' }}>¿El mismo archivo incluye otra cuenta?</legend>
-          {others.map(i => (
-            <label key={i.id} className="flex items-center gap-3 min-h-[48px] mb-2 px-4 rounded-2xl text-sm font-bold cursor-pointer" style={{ background: 'var(--surface-2)', color: 'var(--ink)' }}>
-              <input type="checkbox" className="w-5 h-5" style={{ accentColor: 'var(--primary-text)' }} checked={i.id in amounts}
-                onChange={e => setAmounts(a => {
-                  const next = { ...a }
-                  if (e.target.checked) next[i.id] = suggested(i)
-                  else delete next[i.id]
-                  return next
-                })} />
-              {title(i)}
-            </label>
-          ))}
-        </fieldset>
-      )}
 
       {error && <p className="text-sm font-semibold" role="alert" style={{ color: 'var(--coral-ink)' }}>{error}</p>}
 
-      <button type="submit" disabled={busy || !complete} className={primaryButton}>
-        {busy ? 'Enviando…' : 'Enviar comprobante'}
-      </button>
+      {drafts.length > 0 && (
+        <button type="submit" disabled={busy || !complete} className={primaryButton}>
+          {busy ? 'Enviando…' : drafts.length === 1 ? 'Enviar comprobante' : `Enviar ${drafts.length} comprobantes`}
+        </button>
+      )}
+      {drafts.length > 0 && !complete && (
+        <p className="text-xs text-center -mt-2" style={{ color: 'var(--ink-2)' }}>Marca de qué es cada uno y escribe el monto.</p>
+      )}
 
-      {item.kind !== 'rent' && item.state === 'falta' && (
-        <button type="button" disabled={busy} className={`w-full min-h-[44px] -mt-2 rounded-xl text-sm font-bold ${focusRing}`} style={{ color: 'var(--ink-2)' }}
-          onClick={() => run(() => post('/api/depto/not-issued', { token, chargeId: item.id }), onNotIssued)}>
+      {first && first.kind !== 'rent' && first.state === 'falta' && drafts.length === 0 && (
+        <button type="button" disabled={busy} className={`w-full min-h-[44px] rounded-xl text-sm font-bold ${focusRing}`} style={{ color: 'var(--ink-2)' }}
+          onClick={async () => {
+            setBusy(true)
+            try { await post('/api/depto/not-issued', { token, chargeId: first.id }); onNotIssued() }
+            catch (e) { setError((e as Error).message); setBusy(false) }
+          }}>
           Aún no me llega esta cuenta
         </button>
+      )}
+
+      {zoom && (
+        <div role="dialog" aria-modal="true" aria-label="Comprobante en grande" className="fixed inset-0 z-50 flex flex-col p-4 gap-3"
+          style={{ background: 'rgba(10,31,68,.92)' }} onKeyDown={e => { if (e.key === 'Escape') setZoom(null) }}>
+          <button type="button" autoFocus onClick={() => setZoom(null)} className={`self-end min-h-[44px] px-4 rounded-xl text-sm font-bold ${focusRing}`}
+            style={{ background: 'var(--surface)', color: 'var(--ink)' }}>
+            Cerrar
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={zoom} alt="Comprobante" className="flex-1 min-h-0 w-full object-contain" onClick={() => setZoom(null)} />
+        </div>
       )}
     </form>
   )
