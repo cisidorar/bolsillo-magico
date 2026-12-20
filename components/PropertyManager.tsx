@@ -16,7 +16,6 @@ import {
   daysBetween, KIND_LABEL, countsAsExpense, type ChargeStatus, type UtilityKind,
 } from '@/lib/property-charges'
 import {
-  pendingIncome,
   monthOf, recentMonthKeys,
 } from '@/lib/property-summary'
 import {
@@ -245,10 +244,8 @@ function relativeDue(dueDate: string, today: string): string {
 }
 
 export default function PropertyManager({ property, charges, lease, ipcSeries, pendingAdjustment = null, pastAdjustments = [], today, view, openNew, categories = [], paymentMethods = [], receipts = [], notIssuedIds = [] }: Props) {
-  // El aviso de reajuste vigente, a la vista en «Estado»: el último, mientras esté pendiente o rija hace menos de 60 días.
-  const lastNotice = pastAdjustments[0] ?? null
-  const currentNotice = lastNotice && (!lastNotice.applied_at
-    || (Date.parse(today + 'T12:00:00') - Date.parse(lastNotice.adjustment_month + 'T12:00:00')) / 86400000 < 60) ? lastNotice : null
+  // El último aviso de reajuste; en «Estado» solo se muestra mientras esté sin aplicar.
+  const currentNotice = pastAdjustments[0] && !pastAdjustments[0].applied_at ? pastAdjustments[0] : null
 
   const router = useRouter()
   // `propForm` guarda a quién edita: 'new' es una propiedad nueva, un objeto
@@ -423,22 +420,8 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
   // cuatro tarjetas separadas (Vencidas/Cobros pendientes/Cuentas del
   // mes/Del arrendatario) por un navegador de meses + una sola lista por mes.
   // Arriendo mensual y dividendo ya viven en la pestaña Información, así que
-  // acá solo queda lo operativo: qué falta pagar y de qué mes.
-  const pending        = useMemo(() => pendingIncome(charges, today), [charges, today])
-  const pendingOverdue = pending.filter(c => chargeStatus(c, today) === 'overdue')
 
   const monthKeys = useMemo(() => recentMonthKeys(today, 6), [today])
-
-  /** Marca cobrado todo lo vencido de una, con la fecha de hoy y su total. */
-  async function markAllPending() {
-    setBusy(true); setError(null)
-    for (const c of pendingOverdue) {
-      const res = await markChargePaid(c.id, today, chargeTotal(c), { expense: countsAsExpense(c) })
-      if (!res.ok) { setError(res.error); setBusy(false); return }
-    }
-    setBusy(false)
-    router.refresh()
-  }
 
   return (
     <>
@@ -463,10 +446,10 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
           busy={busy} unconfirmed={health.unconfirmed as Charge[]}
           onOpen={c => setDetailCharge(c)}
           onPay={c => setPayFor(c)}
-          onUnpay={c => { void run(() => unmarkChargePaid(c.id)) }}
+          onConfirmReceipts={id => { void run(() => confirmRentReceipts(id)) }}
+          cobrosHref={`/propiedad?prop=${property.id}&view=cobros`}
           onUploadBill={kind => setBillUploader(kind ?? 'electricity')}
           onBulkPay={cs => setBulkPayFor(cs)}
-          onBulkCollect={() => markAllPending()}
           onConfirm={id => { void run(() => confirmCharge(id)) }}
           receipts={receiptSummaries}
           notice={currentNotice && (

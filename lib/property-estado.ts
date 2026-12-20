@@ -225,3 +225,38 @@ export function estimateRange(charges: EstadoCharge[], estimate: EstadoCharge, m
   if (real.length === 0) return null
   return { count: real.length, min: Math.min(...real), max: Math.max(...real) }
 }
+
+// ── Consumos ────────────────────────────────────────────────────────────────
+
+/** Boletas reales anteriores del mismo servicio, la más reciente primero. */
+function previousBills(charges: EstadoCharge[], of: EstadoCharge, max = 3): number[] {
+  return charges
+    .filter(c => c.kind === of.kind && !c.is_estimate && c.id !== of.id && c.due_date < of.due_date && chargeTotal(c) > 0)
+    .sort((a, b) => b.due_date.localeCompare(a.due_date))
+    .slice(0, max)
+    .map(c => chargeTotal(c))
+}
+
+/**
+ * Cuánto subió una boleta real sobre el promedio de las anteriores (hasta 3).
+ * null si es un estimado, hay menos de 2 para comparar o subió 20% o menos.
+ */
+export function usualRise(charges: EstadoCharge[], bill: EstadoCharge): { diff: number; pct: number } | null {
+  if (bill.is_estimate) return null
+  const prev = previousBills(charges, bill)
+  if (prev.length < 2) return null
+  const avg = Math.round(prev.reduce((s, n) => s + n, 0) / prev.length)
+  const diff = chargeTotal(bill) - avg
+  const pct = Math.round((diff / avg) * 100)
+  return pct > 20 ? { diff, pct } : null
+}
+
+export interface TrendPoint { monthKey: string; amount: number | null; estimate: boolean }
+
+/** Un punto por mes; amount null = no hay boleta de ese mes. */
+export function billTrend(charges: EstadoCharge[], kind: string, monthKeys: string[]): TrendPoint[] {
+  return monthKeys.map(monthKey => {
+    const c = charges.find(x => x.kind === kind && isTenantSide(x) && monthOf(x.due_date) === monthKey)
+    return { monthKey, amount: c ? chargeTotal(c) : null, estimate: !!c?.is_estimate }
+  })
+}
