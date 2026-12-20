@@ -2,25 +2,18 @@
 
 import { useMemo, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ChevronLeft, ChevronRight, Upload, Info, AlertTriangle, Home, Zap, Droplet, Building2, Flame, Trash2, ReceiptText, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Upload, Info, AlertTriangle, ReceiptText } from 'lucide-react'
 import { formatCLP } from '@/lib/utils'
 import { chargeTotal, chargeOutstanding, KIND_LABEL, type UtilityKind } from '@/lib/property-charges'
 import {
   estadoModel, cuotasOfYear, cellTone, monthName, MONTH_NAMES, usualRise, billTrend, joinEs, type TrendPoint,
 } from '@/lib/property-estado'
 import type { Charge } from './PropertyManager'
+import { KIND_STYLE } from './property/kind-style'
 import type { ReceiptSummary } from '@/lib/receipts'
 
 const tint = (c: string, pct = 14) => `color-mix(in srgb, ${c} ${pct}%, var(--surface))`
 
-const KIND_STYLE: Record<string, { icon: LucideIcon; color: string }> = {
-  rent:           { icon: Home,      color: '#4D93FF' },
-  electricity:    { icon: Zap,       color: '#F5A524' },
-  water:          { icon: Droplet,   color: '#22B8CF' },
-  gastos_comunes: { icon: Building2, color: '#9B7BFF' },
-  gas:            { icon: Flame,     color: '#F97362' },
-  aseo:           { icon: Trash2,    color: '#1FBE8D' },
-}
 const TREND_KINDS = ['electricity', 'water', 'gastos_comunes'] as const
 
 function shortDay(d: string): string {
