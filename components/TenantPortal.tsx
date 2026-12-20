@@ -128,10 +128,10 @@ export default function TenantPortal() {
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg)', color: 'var(--ink)' }}>
       {/* En computador se usa el ancho; en celular es una sola columna. */}
-      <div className="w-full max-w-2xl lg:max-w-6xl mx-auto px-4 sm:px-6 pb-10">
+      <div className="w-full max-w-2xl lg:max-w-6xl mx-auto px-4 sm:px-6 pb-10 lg:min-h-screen lg:flex lg:flex-col">
         <header className="h-[72px] flex items-center"><Wordmark /></header>
 
-        <main className="space-y-4">
+        <main className="space-y-4 lg:my-auto lg:w-full">
           {error && (
             <div className="card p-6" style={cardShadow} role="alert">
               <h1 className="text-xl font-semibold mb-2" style={{ color: 'var(--ink)' }}>No pudimos abrir tu página.</h1>
@@ -183,22 +183,21 @@ export default function TenantPortal() {
               {items.length === 0 ? (
                 <p className="card p-6 text-base" style={{ color: 'var(--ink-2)' }}>Cuando haya una cuenta nueva la verás aquí.</p>
               ) : (
-                <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[420px_minmax(0,1fr)] lg:gap-6 lg:items-start"
+                <div className={`space-y-4 lg:space-y-0 lg:grid lg:gap-6 ${pending.length ? 'lg:grid-cols-2' : ''}`}
                   {...(pending.length ? dropTarget(start) : {})}>
                   <Hero today={data.today} rent={rent} done={done} total={items.length} pending={pending.length}
                     onUpload={() => (pending.length > 1 ? setMany(true) : setSelected(pending[0].id))} />
 
-                  <div className="space-y-4">
                     {pending.length > 0 && <DropZone onFiles={start} />}
-                    <section aria-labelledby="sec-mes">
+                    <section aria-labelledby="sec-mes" className="lg:col-span-full">
                       <h2 id="sec-mes" className="text-sm font-bold mb-2 px-1" style={{ color: 'var(--ink)' }}>
                         {capital(monthName(current))} {current.slice(0, 4)}
                       </h2>
-                      <ul className="card px-4 py-2">
+                      {/* Celular: una lista. Computador: una tarjeta por cuenta. */}
+                      <ul className="card px-4 py-2 lg:!bg-transparent lg:!border-0 lg:!shadow-none lg:!p-0 lg:grid lg:grid-cols-2 xl:grid-cols-4 lg:gap-4">
                         {items.map(i => <Row key={i.id} item={i} today={data.today} onOpen={() => open(i.id)} />)}
                       </ul>
                     </section>
-                  </div>
                 </div>
               )}
             </>
@@ -216,7 +215,7 @@ export default function TenantPortal() {
 /** Solo en computador: ahí lo natural es arrastrar los archivos. */
 function DropZone({ onFiles }: { onFiles: (files: File[]) => void }) {
   return (
-    <label className="hidden lg:flex flex-col items-center gap-1 px-6 py-10 rounded-3xl cursor-pointer text-center focus-within:outline focus-within:outline-2 focus-within:outline-offset-2"
+    <label className="hidden lg:flex flex-col items-center justify-center gap-1 px-6 py-8 rounded-3xl cursor-pointer text-center focus-within:outline focus-within:outline-2 focus-within:outline-offset-2"
       style={{ background: 'var(--primary-soft)', border: '1.5px dashed var(--primary-text)' }}>
       <Paperclip className="w-7 h-7 mb-1" style={{ color: 'var(--primary-text)' }} aria-hidden />
       <span className="text-lg font-bold" style={{ color: 'var(--primary-text)' }}>Arrastra aquí tus comprobantes</span>
@@ -277,20 +276,20 @@ function Row({ item, today, onOpen }: { item: TenantItem; today: string; onOpen:
         style={{ background: `color-mix(in srgb, ${color} 18%, var(--surface))`, color }}>
         <Icon className="w-[18px] h-[18px]" aria-hidden />
       </span>
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 lg:basis-[calc(100%-3.25rem)]">
         <span className="block text-sm font-bold" style={{ color: 'var(--ink)' }}>{name}</span>
         <span className="block text-xs" style={{ color: tone }}>{rowNote(item, today)}</span>
       </span>
       {!done && (
-        <span className="px-3 py-2 rounded-xl text-xs font-bold shrink-0" style={{ background: 'var(--surface-2)', color: 'var(--ink)' }}>Subir</span>
+        <span className="px-3 py-2 rounded-xl text-xs font-bold shrink-0 lg:order-last lg:ml-auto" style={{ background: 'var(--surface-2)', color: 'var(--ink)' }}>Subir</span>
       )}
-      {done && item.state !== 'confirmado' && <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--ink-3)' }} aria-hidden />}
-      <span className="min-w-[4.75rem] text-right text-sm font-bold tabular-nums shrink-0" style={{ color: 'var(--ink)' }}>
+      {done && item.state !== 'confirmado' && <ChevronRight className="w-4 h-4 shrink-0 lg:order-last lg:ml-auto" style={{ color: 'var(--ink-3)' }} aria-hidden />}
+      <span className="min-w-[4.75rem] text-right text-sm font-bold tabular-nums shrink-0 lg:text-left lg:text-xl lg:basis-auto lg:min-h-[2rem] lg:flex lg:items-center" style={{ color: 'var(--ink)' }}>
         {item.amount !== null ? formatCLP(item.amount) : ''}
       </span>
     </>
   )
-  const box = 'w-full flex items-center gap-3 py-3 min-h-[68px] text-left rounded-xl'
+  const box = 'w-full h-full flex items-center gap-3 py-3 min-h-[68px] text-left rounded-xl lg:card lg:p-4 lg:flex-wrap lg:content-between'
   return (
     <li>
       {item.state === 'confirmado' ? (
@@ -640,7 +639,7 @@ function UploadForm({ first, items, today, token, initial, onBack, onSent, onNot
       )}
 
       {first && first.kind !== 'rent' && first.state === 'falta' && drafts.length === 0 && (
-        <button type="button" disabled={busy} className={`w-full min-h-[44px] rounded-xl text-sm font-bold ${focusRing}`} style={{ color: 'var(--ink-2)' }}
+        <button type="button" disabled={busy} className={`lg:order-4 w-full min-h-[44px] rounded-xl text-sm font-bold ${focusRing}`} style={{ color: 'var(--ink-2)' }}
           onClick={async () => {
             setBusy(true)
             try { await post('/api/depto/not-issued', { token, chargeId: first.id }); onNotIssued() }
