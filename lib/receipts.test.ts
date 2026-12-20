@@ -40,6 +40,12 @@ describe('receiptSummary', () => {
     expect(s.missing).toBe(0)
   })
 
+  it('una cuenta que no se pudo leer espera revisión, salvo que otra sí se leyera', () => {
+    const unread = r(6000, { charge_id: 'w', needs_review: true })
+    expect(receiptSummary(water, [unread]).state).toBe('por_confirmar')
+    expect(receiptSummary(water, [unread, r(6200, { charge_id: 'w' })]).state).toBe('recibido')
+  })
+
   it('rechazado: pedir de nuevo con el motivo, salvo que llegue otro', () => {
     const bad = r(340823, { rejected_at: '2027-01-05T00:00:00Z', reject_reason: 'Foto cortada' })
     expect(receiptSummary(rent, [bad])).toMatchObject({ state: 'pedir_nuevo', reason: 'Foto cortada' })

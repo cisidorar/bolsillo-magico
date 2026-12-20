@@ -46,6 +46,14 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: { bodySizeLimit: '9mb' },
   },
+  // El lector de comprobantes carga sus archivos en tiempo de ejecución.
+  serverExternalPackages: ['tesseract.js'],
+  outputFileTracingIncludes: {
+    '/api/depto/upload': [
+      './node_modules/@tesseract.js-data/spa/4.0.0_best_int/*',
+      './node_modules/{tesseract.js,tesseract.js-core,bmp-js,idb-keyval,is-url,node-fetch,regenerator-runtime,wasm-feature-detect,zlibjs,whatwg-url,tr46,webidl-conversions}/**/*',
+    ],
+  },
   async headers() {
     return [
       {

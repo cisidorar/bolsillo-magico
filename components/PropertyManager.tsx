@@ -902,8 +902,10 @@ function ChargeDetailSheet({ charge, today, busy, backdrop, onClose, onEdit, onP
           {error && <p className="text-sm font-semibold mb-2" style={{ color: 'var(--coral-ink)' }}>{error}</p>}
           <ReceiptList
             summary={receipt} busy={busy}
-            canConfirm={charge.kind === 'rent' && receipt.active.length > 0
-              && (!charge.paid_date || receipt.total > (charge.paid_amount ?? receipt.total))}
+            canConfirm={receipt.active.length > 0 && (charge.kind === 'rent'
+              ? !charge.paid_date || receipt.total > (charge.paid_amount ?? receipt.total)
+              : !charge.paid_date && receipt.state === 'por_confirmar')}
+            confirmLabel={charge.kind === 'rent' ? undefined : 'Está bien, darla por pagada'}
             onView={openReceipt} onReject={onReject} onConfirm={onConfirmReceipts}
           />
         </>

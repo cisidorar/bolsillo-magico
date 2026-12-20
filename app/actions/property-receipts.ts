@@ -27,23 +27,37 @@ export async function getReceiptUrl(receiptId: string): Promise<string | null> {
   return data?.signedUrl ?? null
 }
 
-/** "Sí, llegó": marca el arriendo cobrado por lo que suman sus comprobantes. */
+/**
+ * "Sí, llegó": marca el cobro pagado. El arriendo, por lo que suman sus
+ * comprobantes; una cuenta solo pasa por aquí si no se pudo leer el archivo.
+ */
 export async function confirmRentReceipts(chargeId: string): Promise<Result> {
   const { supabase, user } = await currentUser()
   if (!user) return { ok: false, error: 'No autenticado' }
 
   const [{ data: charge }, { data: receipts, error }] = await Promise.all([
-    supabase.from('property_charges').select('kind').eq('id', chargeId).eq('user_id', user.id).maybeSingle(),
+    supabase.from('property_charges').select('kind, is_estimate').eq('id', chargeId).eq('user_id', user.id).maybeSingle(),
     supabase.from('property_receipts').select('amount, paid_on')
       .eq('charge_id', chargeId).eq('user_id', user.id).is('rejected_at', null),
   ])
   if (error) return { ok: false, error: error.message }
-  if (charge?.kind !== 'rent') return { ok: false, error: 'Solo el arriendo se confirma' }
+  if (!charge) return { ok: false, error: 'Ese cobro no existe' }
   if (!receipts || receipts.length === 0) return { ok: false, error: 'No hay comprobantes que confirmar' }
 
   const total = receipts.reduce((s, r) => s + r.amount, 0)
   const paidOn = receipts.map(r => r.paid_on as string).sort().at(-1)!
-  return markChargePaid(chargeId, paidOn, total)
+  if (charge.kind === 'rent') return markChargePaid(chargeId, paidOn, total)
+
+  // Igual que el disparador de la base: paid_amount vacío = pagada completa.
+  const { error: upErr } = await supabase.from('property_charges')
+    .update({
+      paid_date: paidOn, paid_amount: null, confirmed: true, updated_at: new Date().toISOString(),
+      ...(charge.is_estimate ? { amount: total, is_estimate: false } : {}),
+    })
+    .eq('id', chargeId).eq('user_id', user.id).eq('responsible', 'tenant').is('paid_date', null)
+  if (upErr) return { ok: false, error: upErr.message }
+  revalidatePath('/propiedad')
+  return { ok: true }
 }
 
 /** "Pedir de nuevo": rechaza un comprobante y deja el motivo. No lo borra. */

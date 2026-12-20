@@ -21,15 +21,16 @@ const day = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`
 interface Props {
   summary: ReceiptSummary
   busy: boolean
-  /** true mientras el arriendo todavía no está marcado como cobrado. */
+  /** true mientras el cobro espera que la dueña lo dé por bueno. */
   canConfirm: boolean
   onView: (receiptId: string) => void
   onReject: (receiptId: string, reason: string) => Promise<boolean>
   onConfirm: () => void
+  confirmLabel?: string
 }
 
 /** Comprobantes vigentes de un cobro, dentro de su detalle. */
-export default function ReceiptList({ summary, busy, canConfirm, onView, onReject, onConfirm }: Props) {
+export default function ReceiptList({ summary, busy, canConfirm, onView, onReject, onConfirm, confirmLabel }: Props) {
   const [rejecting, setRejecting] = useState<string | null>(null)
   const [reason, setReason] = useState('')
 
@@ -65,6 +66,11 @@ export default function ReceiptList({ summary, busy, canConfirm, onView, onRejec
               <span className="font-bold">{formatCLP(r.amount)}</span> · pagado el {day(r.paid_on)}
             </p>
           </div>
+          {r.needs_review && (
+            <p className="text-xs font-semibold mt-1" style={{ color: 'var(--gold-ink)' }}>
+              No se pudo leer. Ábrelo antes de darlo por bueno.
+            </p>
+          )}
           <div className="flex gap-2 mt-2">
             <button onClick={() => onView(r.id)} className="min-h-[44px] px-3 rounded-xl text-xs font-bold"
               style={{ background: 'var(--surface)', color: 'var(--primary)' }}>
@@ -103,7 +109,7 @@ export default function ReceiptList({ summary, busy, canConfirm, onView, onRejec
           className="w-full flex items-center justify-center gap-1.5 min-h-[44px] rounded-2xl text-sm font-bold disabled:opacity-60"
           style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }}>
           <Check className="w-4 h-4" strokeWidth={2.5} />
-          {summary.missing > 0 ? `Sí, llegaron ${formatCLP(summary.total)}` : 'Sí, llegó'}
+          {confirmLabel ?? (summary.missing > 0 ? `Sí, llegaron ${formatCLP(summary.total)}` : 'Sí, llegó')}
         </button>
       )}
     </div>

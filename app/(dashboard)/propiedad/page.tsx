@@ -65,7 +65,7 @@ export default async function PropiedadPage({
   const [{ data: receiptsRaw }, { data: notIssuedRaw }] = property
     ? await Promise.all([
         supabase.from('property_receipts')
-          .select('id, charge_id, amount, paid_on, created_at, rejected_at, reject_reason')
+          .select('id, charge_id, amount, paid_on, created_at, rejected_at, reject_reason, needs_review')
           .eq('user_id', user.id).eq('property_id', property.id),
         supabase.from('property_charges').select('id')
           .eq('user_id', user.id).eq('property_id', property.id).not('not_issued_at', 'is', null),

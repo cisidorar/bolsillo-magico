@@ -15,6 +15,8 @@ export interface ReceiptLike {
   created_at:    string
   rejected_at:   string | null
   reject_reason: string | null
+  /** No se pudo leer: no cuenta como pagado hasta que la dueña lo revise. */
+  needs_review?: boolean
 }
 
 export type ReceiptState =
@@ -53,7 +55,8 @@ export function receiptSummary(
   if (paid !== null) {
     state = !isRent ? 'recibido' : missing > 0 ? 'incompleto' : 'confirmado'
   } else if (active.length > 0) {
-    state = !isRent ? 'recibido' : missing > 0 ? 'incompleto' : 'por_confirmar'
+    state = isRent ? (missing > 0 ? 'incompleto' : 'por_confirmar')
+      : active.every(r => r.needs_review) ? 'por_confirmar' : 'recibido'
   } else {
     const rejected = receipts.filter(r => r.rejected_at).sort((a, b) => b.rejected_at!.localeCompare(a.rejected_at!))
     if (rejected.length > 0) { state = 'pedir_nuevo'; reason = rejected[0].reject_reason }
