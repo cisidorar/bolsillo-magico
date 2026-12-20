@@ -42,3 +42,9 @@ export function checkReceipt(kind: string, raw: string, accounts: Accounts): Rec
   if (!account) return 'unreadable' // sin cuenta configurada no se puede afirmar nada
   return namesAccount(text, account) ? 'ok' : 'wrong'
 }
+
+/** De qué cuenta es, para marcarla solo. null = ninguna o más de una calza. */
+export function detectKind(raw: string, accounts: Accounts): string | null {
+  const found = Object.keys(WRONG_MESSAGE).filter(k => checkReceipt(k, raw, accounts) === 'ok')
+  return found.length === 1 ? found[0] : null
+}

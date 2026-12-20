@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { checkReceipt } from './receipt-check'
+import { checkReceipt, detectKind } from './receipt-check'
 
 const ACCOUNT = '000111222333' // ficticias
 const BUILDING = '9999999999'
@@ -38,5 +38,20 @@ describe('checkReceipt', () => {
 
   it('distingue lo que no se pudo leer de lo que está mal', () => {
     expect(checkReceipt('water', '  ', BOTH)).toBe('unreadable')
+  })
+})
+
+describe('detectKind', () => {
+  it('reconoce cada cuenta', () => {
+    expect(detectKind(water, BOTH)).toBe('water')
+    expect(detectKind(power, BOTH)).toBe('electricity')
+    expect(detectKind(rent, BOTH)).toBe('rent')
+    expect(detectKind(building, BOTH)).toBe('gastos_comunes')
+  })
+
+  it('no adivina si no calza ninguna o calzan dos', () => {
+    expect(detectKind('Transferencia a otra persona por $10.000', BOTH)).toBe(null)
+    expect(detectKind(`${water} y ${power}`, BOTH)).toBe(null)
+    expect(detectKind('', BOTH)).toBe(null)
   })
 })

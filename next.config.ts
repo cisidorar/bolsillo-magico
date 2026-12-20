@@ -48,12 +48,11 @@ const nextConfig: NextConfig = {
   },
   // El lector de comprobantes carga sus archivos en tiempo de ejecución.
   serverExternalPackages: ['tesseract.js'],
-  outputFileTracingIncludes: {
-    '/api/depto/upload': [
-      './node_modules/@tesseract.js-data/spa/4.0.0_best_int/*',
-      './node_modules/{tesseract.js,tesseract.js-core,bmp-js,idb-keyval,is-url,node-fetch,regenerator-runtime,wasm-feature-detect,zlibjs,whatwg-url,tr46,webidl-conversions}/**/*',
-    ],
-  },
+  // Las dos rutas que leen comprobantes necesitan el lector dentro de la función.
+  outputFileTracingIncludes: Object.fromEntries(['/api/depto/upload', '/api/depto/classify'].map(route => [route, [
+    './node_modules/@tesseract.js-data/spa/4.0.0_best_int/*',
+    './node_modules/{tesseract.js,tesseract.js-core,bmp-js,idb-keyval,is-url,node-fetch,regenerator-runtime,wasm-feature-detect,zlibjs,whatwg-url,tr46,webidl-conversions}/**/*',
+  ]])),
   async headers() {
     return [
       {

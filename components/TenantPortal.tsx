@@ -289,6 +289,12 @@ interface Draft {
   paidOn: string
   /** Por qué no se pudo enviar este archivo. */
   error?: string
+  /** Se está leyendo para saber de qué cuenta es. */
+  reading?: boolean
+  /** Ya eligió a mano: la lectura no le cambia la opción. */
+  chosen?: boolean
+  /** Lo que se marcó solo después de leerlo. */
+  detected?: string
 }
 
 const field = `w-full min-w-0 min-h-[48px] px-4 rounded-2xl ${focusRing}`
@@ -315,7 +321,8 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
   // Se ofrecen las cuentas que faltan y la que eligió; las ya enviadas, desde su fila.
   const options = items.filter(i => i.id === first?.id || (!isDone(i) && i.state !== 'confirmado'))
   const taken = new Set(drafts.flatMap(d => Object.keys(d.amounts)))
-  const complete = drafts.length > 0 && drafts.every(d => {
+  const reading = drafts.some(d => d.reading)
+  const complete = drafts.length > 0 && !reading && drafts.every(d => {
     const list = Object.values(d.amounts)
     return list.length > 0 && list.every(v => Number(v) > 0)
   })
@@ -323,16 +330,38 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
   function add(files: FileList | null) {
     if (!files?.length) return
     setError(null)
+    const picked = Array.from(files).map(file => ({ key: nextKey.current++, file }))
     setDrafts(current => {
-      const added = Array.from(files).map((file, n): Draft => {
+      const added = picked.map(({ key, file }, n): Draft => {
         const preview = file.type.startsWith('image/') ? URL.createObjectURL(file) : null
         if (preview) urls.current.push(preview)
         // La primera hereda la cuenta desde la que entró (o la única que falta).
         const only = current.length === 0 && n === 0 ? first ?? (options.length === 1 ? options[0] : null) : null
-        return { key: nextKey.current++, file, preview, paidOn: fileDay(file, today), amounts: only ? { [only.id]: suggested(only) } : {} }
+        return { key, file, preview, reading: true, paidOn: fileDay(file, today), amounts: only ? { [only.id]: suggested(only) } : {} }
       })
       return [...current, ...added]
     })
+    // De a uno: leer una imagen cuesta.
+    void picked.reduce((previous, p) => previous.then(() => classify(p.key, p.file)), Promise.resolve())
+  }
+
+  /** Marca la cuenta que dice el archivo. Si no se puede leer, queda como estaba. */
+  async function classify(key: number, file: File) {
+    let kind: string | null = null
+    try {
+      const form = new FormData()
+      form.set('token', token)
+      form.set('file', await shrinkImage(file), 'comprobante')
+      kind = ((await post('/api/depto/classify', form)) as { kind: string | null }).kind
+    } catch { /* se marca a mano y el envío lo vuelve a revisar */ }
+    setDrafts(list => list.map(d => {
+      if (d.key !== key) return d
+      const read = { ...d, reading: false }
+      if (!kind || d.chosen) return read
+      const match = options.find(i => i.kind === kind)
+      if (!match) return read
+      return { ...read, detected: match.label, amounts: { [match.id]: d.amounts[match.id] ?? suggested(match) } }
+    }))
   }
 
   const update = (key: number, change: (d: Draft) => Draft) =>
@@ -342,7 +371,7 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
     const amounts = { ...d.amounts }
     if (i.id in amounts) delete amounts[i.id]
     else amounts[i.id] = suggested(i)
-    return { ...d, amounts }
+    return { ...d, amounts, chosen: true, detected: undefined }
   })
 
   async function send() {
@@ -377,6 +406,8 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
   }
 
   const single = first && drafts.length === 0
+  // Si lo leído es de otra cuenta, el título deja de hablar de la fila por la que entró.
+  const about = first && !drafts.some(d => d.detected && d.detected !== first.label) ? first : null
 
   return (
     <form className="card p-5 lg:p-6 space-y-4 lp-pop" style={cardShadow} onSubmit={e => { e.preventDefault(); void send() }}>
@@ -384,13 +415,13 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
         <button type="button" onClick={onBack} className={`flex items-center gap-1.5 text-sm font-bold min-h-[44px] -my-3 rounded-xl ${focusRing}`} style={{ color: 'var(--primary-text)' }}>
           <ArrowLeft className="w-4 h-4" aria-hidden /> Volver
         </button>
-        {first && <p className="text-sm font-bold text-right" style={{ color: 'var(--ink)' }}>{title(first)}</p>}
+        {about && <p className="text-sm font-bold text-right" style={{ color: 'var(--ink)' }}>{title(about)}</p>}
       </div>
 
       <div>
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--ink)' }}>{first ? `Sube ${first.label.toLowerCase()}` : 'Sube tus comprobantes'}</h1>
+        <h1 className="text-xl font-semibold" style={{ color: 'var(--ink)' }}>{about ? `Sube ${about.label.toLowerCase()}` : 'Sube tus comprobantes'}</h1>
         <p className="text-sm" style={{ color: 'var(--ink-2)' }}>
-          {first ? 'Una foto, una captura o el PDF sirven.' : 'Elígelos todos juntos y marca de qué es cada uno.'}
+          {about ? 'Una foto, una captura o el PDF sirven.' : 'Elígelos todos juntos: los marcamos al leerlos.'}
         </p>
       </div>
 
@@ -411,7 +442,9 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
             )}
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-2">
-                <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>¿De qué es?</p>
+                <p className="text-sm font-bold" role="status" style={{ color: 'var(--ink)' }}>
+                  {d.reading ? 'Leyendo el comprobante…' : d.detected ? `Es de ${d.detected.toLowerCase()}` : '¿De qué es?'}
+                </p>
                 <button type="button" disabled={busy} onClick={() => setDrafts(list => list.filter(x => x.key !== d.key))}
                   aria-label={`Quitar el comprobante ${n + 1}`}
                   className={`w-11 h-11 -m-2 flex items-center justify-center rounded-xl ${focusRing}`} style={{ color: 'var(--ink-2)' }}>
@@ -482,7 +515,7 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
         </button>
       )}
       {drafts.length > 0 && !complete && (
-        <p className="text-xs text-center -mt-2" style={{ color: 'var(--ink-2)' }}>Marca de qué es cada uno y escribe el monto.</p>
+        <p className="text-xs text-center -mt-2" style={{ color: 'var(--ink-2)' }}>{reading ? 'Espera un momento, lo estamos leyendo.' : 'Marca de qué es cada uno y escribe el monto.'}</p>
       )}
 
       {first && first.kind !== 'rent' && first.state === 'falta' && drafts.length === 0 && (
