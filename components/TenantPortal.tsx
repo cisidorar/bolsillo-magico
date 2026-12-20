@@ -295,6 +295,10 @@ interface Draft {
   chosen?: boolean
   /** Lo que se marcó solo después de leerlo. */
   detected?: string
+  /** El monto que se leyó en el archivo. */
+  read?: string
+  /** Ya escribió un monto: la lectura no se lo pisa. */
+  typed?: boolean
 }
 
 const field = `w-full min-w-0 min-h-[48px] px-4 rounded-2xl ${focusRing}`
@@ -348,19 +352,26 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
   /** Marca la cuenta que dice el archivo. Si no se puede leer, queda como estaba. */
   async function classify(key: number, file: File) {
     let kind: string | null = null
+    let amount: number | null = null
     try {
       const form = new FormData()
       form.set('token', token)
-      form.set('file', await shrinkImage(file), 'comprobante')
-      kind = ((await post('/api/depto/classify', form)) as { kind: string | null }).kind
+      // Para leer va el original si cabe: recomprimir le quita nitidez a las cifras.
+      const original = /^(image\/(jpeg|png)|application\/pdf)$/.test(file.type) && file.size <= MAX_FILE_BYTES
+      form.set('file', original ? file : await shrinkImage(file), 'comprobante')
+      ;({ kind, amount } = (await post('/api/depto/classify', form)) as { kind: string | null; amount: number | null })
     } catch { /* se marca a mano y el envío lo vuelve a revisar */ }
     setDrafts(list => list.map(d => {
       if (d.key !== key) return d
-      const read = { ...d, reading: false }
-      if (!kind || d.chosen) return read
-      const match = options.find(i => i.kind === kind)
-      if (!match) return read
-      return { ...read, detected: match.label, amounts: { [match.id]: d.amounts[match.id] ?? suggested(match) } }
+      const next: Draft = { ...d, reading: false, read: amount ? String(amount) : undefined }
+      const match = kind && !d.chosen ? options.find(i => i.kind === kind) : undefined
+      if (match) {
+        next.detected = match.label
+        next.amounts = { [match.id]: d.amounts[match.id] ?? suggested(match) }
+      }
+      const ids = Object.keys(next.amounts)
+      if (next.read && !d.typed && ids.length === 1) next.amounts = { [ids[0]]: next.read }
+      return next
     }))
   }
 
@@ -370,7 +381,7 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
   const toggle = (key: number, i: TenantItem) => update(key, d => {
     const amounts = { ...d.amounts }
     if (i.id in amounts) delete amounts[i.id]
-    else amounts[i.id] = suggested(i)
+    else amounts[i.id] = d.read && Object.keys(amounts).length === 0 ? d.read : suggested(i)
     return { ...d, amounts, chosen: true, detected: undefined }
   })
 
@@ -477,7 +488,7 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
                     <input inputMode="numeric" className={field + ' mt-1 text-xl font-semibold tabular-nums'}
                       style={{ ...fieldStyle, fontFamily: 'var(--font-fredoka), sans-serif' }}
                       value={v ? formatCLP(Number(v)) : ''} placeholder="$"
-                      onChange={e => update(d.key, x => ({ ...x, amounts: { ...x.amounts, [id]: e.target.value.replace(/\D/g, '').slice(0, 8) } }))} />
+                      onChange={e => update(d.key, x => ({ ...x, typed: true, amounts: { ...x.amounts, [id]: e.target.value.replace(/\D/g, '').slice(0, 8) } }))} />
                   </label>
                 )
               })}
@@ -487,6 +498,9 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
                   onChange={e => update(d.key, x => ({ ...x, paidOn: e.target.value }))} />
               </label>
             </div>
+          )}
+          {d.read && Object.values(d.amounts).includes(d.read) && !d.typed && (
+            <p className="text-xs" style={{ color: 'var(--ink-2)' }}>Leímos el monto de la imagen. Revisa que esté bien.</p>
           )}
           {d.error && <p className="text-sm font-bold" role="alert" style={{ color: 'var(--coral-ink)' }}>{d.error}</p>}
         </fieldset>
@@ -515,7 +529,7 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
         </button>
       )}
       {drafts.length > 0 && !complete && (
-        <p className="text-xs text-center -mt-2" style={{ color: 'var(--ink-2)' }}>{reading ? 'Espera un momento, lo estamos leyendo.' : 'Marca de qué es cada uno y escribe el monto.'}</p>
+        <p className="text-xs text-center -mt-2" style={{ color: 'var(--ink-2)' }}>{reading ? 'Espera un momento, lo estamos leyendo.' : 'Falta marcar de qué es cada uno o su monto.'}</p>
       )}
 
       {first && first.kind !== 'rent' && first.state === 'falta' && drafts.length === 0 && (

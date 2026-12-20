@@ -48,3 +48,13 @@ export function detectKind(raw: string, accounts: Accounts): string | null {
   const found = Object.keys(WRONG_MESSAGE).filter(k => checkReceipt(k, raw, accounts) === 'ok')
   return found.length === 1 ? found[0] : null
 }
+
+/**
+ * El monto pagado, en pesos: el único «$…» que aparece. null si no hay o hay
+ * varios distintos; es mejor dejar el campo vacío que rellenarlo mal.
+ */
+export function findAmount(text: string): number | null {
+  const found = Array.from(text.matchAll(/\$\s{0,2}(\d{1,3}(?:\.\d{3})+|\d{3,8})(?![\d.,]*\d)/g), m => Number(m[1].replace(/\./g, '')))
+  const values = Array.from(new Set(found.filter(v => v >= 100 && v < 100_000_000)))
+  return values.length === 1 ? values[0] : null
+}

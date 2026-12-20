@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { checkReceipt, detectKind } from './receipt-check'
+import { checkReceipt, detectKind, findAmount } from './receipt-check'
 
 const ACCOUNT = '000111222333' // ficticias
 const BUILDING = '9999999999'
@@ -53,5 +53,20 @@ describe('detectKind', () => {
     expect(detectKind('Transferencia a otra persona por $10.000', BOTH)).toBe(null)
     expect(detectKind(`${water} y ${power}`, BOTH)).toBe(null)
     expect(detectKind('', BOTH)).toBe(null)
+  })
+})
+
+describe('findAmount', () => {
+  it('lee el monto en pesos', () => {
+    expect(findAmount('Transferencia Realizada $110.129 Fecha 17/12/2026')).toBe(110129)
+    expect(findAmount('$ 11.280')).toBe(11280)
+    expect(findAmount('Total $5587.')).toBe(5587)
+    expect(findAmount('$340.823 Total $340.823')).toBe(340823)
+  })
+
+  it('prefiere no rellenar a rellenar mal', () => {
+    expect(findAmount('$28.50')).toBe(null) // cifra cortada
+    expect(findAmount('Monto $10.000 Saldo $250.000')).toBe(null)
+    expect(findAmount('Nº de cuenta 1234567 Fecha 07/12/2026')).toBe(null)
   })
 })
