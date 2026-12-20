@@ -69,6 +69,19 @@ async function post(url: string, body: FormData | object) {
   return data
 }
 
+const readable = (f: File) => f.type.startsWith('image/') || f.type === 'application/pdf'
+
+/** Soltar archivos encima, desde el computador. */
+const dropTarget = (onFiles: (files: File[]) => void) => ({
+  onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() },
+  onDrop: (e: React.DragEvent) => {
+    if (!e.dataTransfer.files.length) return
+    e.preventDefault()
+    const files = Array.from(e.dataTransfer.files).filter(readable)
+    if (files.length) onFiles(files)
+  },
+})
+
 type Sent = { lines: { label: string; amount: number; paidOn: string }[] }
 
 export default function TenantPortal() {
@@ -79,6 +92,8 @@ export default function TenantPortal() {
   const [sent, setSent] = useState<Sent | null>(null)
   /** Subiendo varios a la vez, sin partir de una cuenta. */
   const [many, setMany] = useState(false)
+  /** Archivos soltados en el inicio: la subida parte con ellos. */
+  const [dropped, setDropped] = useState<File[]>([])
 
   const load = useCallback(async (key: string) => {
     try { setData(await post('/api/depto', { token: key })); setError(null) }
@@ -104,14 +119,16 @@ export default function TenantPortal() {
   const item = items.find(i => i.id === selected) ?? null
   const pending = items.filter(isPending)
   const uploading = many || !!item
-  const open = (id: string) => { setSent(null); setSelected(id) }
+  const open = (id: string) => { setSent(null); setSelected(id); setDropped([]) }
+  const start = (files: File[]) => { setSent(null); setDropped(files); setMany(true) }
   const done = items.filter(isDone).length
   const current = data?.today.slice(0, 7) ?? ''
   const rent = items.find(i => i.kind === 'rent' && i.month === current) ?? items.find(i => i.kind === 'rent') ?? null
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg)', color: 'var(--ink)' }}>
-      <div className="w-full max-w-2xl mx-auto px-4 sm:px-6 pb-10">
+      {/* En computador se usa el ancho; en celular es una sola columna. */}
+      <div className="w-full max-w-2xl lg:max-w-6xl mx-auto px-4 sm:px-6 pb-10">
         <header className="h-[72px] flex items-center"><Wordmark /></header>
 
         <main className="space-y-4">
@@ -132,11 +149,11 @@ export default function TenantPortal() {
 
           {data && !error && uploading && (
             <UploadForm
-              key={item?.id ?? 'varios'} first={item} items={items} today={data.today} token={token}
-              onBack={() => { setSelected(null); setMany(false) }}
+              key={item?.id ?? 'varios'} first={item} items={items} today={data.today} token={token} initial={dropped}
+              onBack={() => { setSelected(null); setMany(false); setDropped([]) }}
               onSent={async (summary, complete) => {
                 await load(token)
-                if (complete) { setSelected(null); setMany(false); setSent(summary) }
+                if (complete) { setSelected(null); setMany(false); setDropped([]); setSent(summary) }
               }}
               onNotIssued={async () => { await load(token); setSelected(null) }}
             />
@@ -166,19 +183,23 @@ export default function TenantPortal() {
               {items.length === 0 ? (
                 <p className="card p-6 text-base" style={{ color: 'var(--ink-2)' }}>Cuando haya una cuenta nueva la verás aquí.</p>
               ) : (
-                <>
+                <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[420px_minmax(0,1fr)] lg:gap-6 lg:items-start"
+                  {...(pending.length ? dropTarget(start) : {})}>
                   <Hero today={data.today} rent={rent} done={done} total={items.length} pending={pending.length}
                     onUpload={() => (pending.length > 1 ? setMany(true) : setSelected(pending[0].id))} />
 
-                  <section aria-labelledby="sec-mes">
-                    <h2 id="sec-mes" className="text-sm font-bold mb-2 px-1" style={{ color: 'var(--ink)' }}>
-                      {capital(monthName(current))} {current.slice(0, 4)}
-                    </h2>
-                    <ul className="card px-4 py-2">
-                      {items.map(i => <Row key={i.id} item={i} today={data.today} onOpen={() => open(i.id)} />)}
-                    </ul>
-                  </section>
-                </>
+                  <div className="space-y-4">
+                    {pending.length > 0 && <DropZone onFiles={start} />}
+                    <section aria-labelledby="sec-mes">
+                      <h2 id="sec-mes" className="text-sm font-bold mb-2 px-1" style={{ color: 'var(--ink)' }}>
+                        {capital(monthName(current))} {current.slice(0, 4)}
+                      </h2>
+                      <ul className="card px-4 py-2">
+                        {items.map(i => <Row key={i.id} item={i} today={data.today} onOpen={() => open(i.id)} />)}
+                      </ul>
+                    </section>
+                  </div>
+                </div>
               )}
             </>
           )}
@@ -189,6 +210,20 @@ export default function TenantPortal() {
         </footer>
       </div>
     </div>
+  )
+}
+
+/** Solo en computador: ahí lo natural es arrastrar los archivos. */
+function DropZone({ onFiles }: { onFiles: (files: File[]) => void }) {
+  return (
+    <label className="hidden lg:flex flex-col items-center gap-1 px-6 py-10 rounded-3xl cursor-pointer text-center focus-within:outline focus-within:outline-2 focus-within:outline-offset-2"
+      style={{ background: 'var(--primary-soft)', border: '1.5px dashed var(--primary-text)' }}>
+      <Paperclip className="w-7 h-7 mb-1" style={{ color: 'var(--primary-text)' }} aria-hidden />
+      <span className="text-lg font-bold" style={{ color: 'var(--primary-text)' }}>Arrastra aquí tus comprobantes</span>
+      <span className="text-sm" style={{ color: 'var(--ink-2)' }}>o haz clic para elegirlos. Puedes soltar varios juntos: foto, captura o PDF.</span>
+      <input type="file" accept="image/*,application/pdf" multiple className="sr-only"
+        onChange={e => { if (e.target.files?.length) onFiles(Array.from(e.target.files)); e.target.value = '' }} />
+    </label>
   )
 }
 
@@ -221,7 +256,7 @@ function Hero({ today, rent, done, total, pending, onUpload }: {
         <div className="h-full rounded-full" style={{ width: `${(done / total) * 100}%`, background: 'var(--gold-on-brand)' }} />
       </div>
       {pending > 0 && (
-        <button onClick={onUpload} className={`w-full min-h-[52px] mt-4 rounded-2xl text-base font-bold transition-transform active:scale-[.98] ${focusRing}`}
+        <button onClick={onUpload} className={`w-full lg:hidden min-h-[52px] mt-4 rounded-2xl text-base font-bold transition-transform active:scale-[.98] ${focusRing}`}
           style={{ background: '#FFFFFF', color: '#1B4FB0' }}>
           {pending > 1 ? 'Subir comprobantes' : 'Subir comprobante'}
         </button>
@@ -270,6 +305,38 @@ function Row({ item, today, onOpen }: { item: TenantItem; today: string; onOpen:
   )
 }
 
+/** Lo que sale al enviar, cuenta por cuenta. */
+function Summary({ drafts, items }: { drafts: Draft[]; items: TenantItem[] }) {
+  const lines = drafts.flatMap(d => {
+    const list = Object.entries(d.amounts)
+    if (!list.length) return [{ key: `${d.key}`, item: undefined, amount: 0, paidOn: d.paidOn }]
+    return list.map(([id, v]) => ({ key: `${d.key}-${id}`, item: items.find(i => i.id === id), amount: Number(v), paidOn: d.paidOn }))
+  })
+  return (
+    <ul>
+      {lines.map(l => {
+        const { icon: Icon, color } = (l.item && KIND_STYLE[l.item.kind]) || { icon: ReceiptText, color: '#4D93FF' }
+        const ready = !!l.item && l.amount > 0
+        return (
+          <li key={l.key} className="flex items-center gap-3 py-2">
+            <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+              style={{ background: `color-mix(in srgb, ${color} 18%, var(--surface))`, color }}>
+              <Icon className="w-[18px] h-[18px]" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold" style={{ color: 'var(--ink)' }}>{l.item?.label ?? 'Sin marcar'}</span>
+              <span className="block text-xs" style={{ color: ready ? 'var(--mint-ink)' : 'var(--gold-ink)' }}>
+                {!l.item ? 'Falta de qué es' : ready ? `Listo${l.paidOn ? ` · ${rowDay(l.paidOn)}` : ''}` : 'Falta el monto'}
+              </span>
+            </span>
+            <span className="text-sm font-bold tabular-nums" style={{ color: 'var(--ink)' }}>{l.amount > 0 ? formatCLP(l.amount) : ''}</span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 /**
  * El día del archivo: una captura se toma al pagar, así que casi siempre es la
  * fecha del pago. Él la ve y la puede cambiar.
@@ -299,13 +366,19 @@ interface Draft {
   read?: string
   /** Ya escribió un monto: la lectura no se lo pisa. */
   typed?: boolean
+  /** Ya eligió la fecha a mano. */
+  dated?: boolean
+  /** La fecha que muestra salió de la imagen. */
+  dateRead?: boolean
 }
 
 const field = `w-full min-w-0 min-h-[48px] px-4 rounded-2xl ${focusRing}`
 const fieldStyle = { background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--border)' }
 const suggested = (i: TenantItem) => String(i.state === 'incompleto' ? i.missing : i.amount ?? '')
 
-function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }: {
+function UploadForm({ first, items, today, token, initial, onBack, onSent, onNotIssued }: {
+  /** Archivos que ya venían soltados. */
+  initial: File[]
   /** La cuenta desde la que entró; null si viene a subir varias. */
   first: TenantItem | null
   items: TenantItem[]; today: string; token: string
@@ -331,7 +404,16 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
     return list.length > 0 && list.every(v => Number(v) > 0)
   })
 
-  function add(files: FileList | null) {
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current || !initial.length) return
+    started.current = true
+    add(initial)
+  // Solo al abrir.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  function add(files: FileList | File[] | null) {
     if (!files?.length) return
     setError(null)
     const picked = Array.from(files).map(file => ({ key: nextKey.current++, file }))
@@ -353,13 +435,14 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
   async function classify(key: number, file: File) {
     let kind: string | null = null
     let amount: number | null = null
+    let paidOn: string | null = null
     try {
       const form = new FormData()
       form.set('token', token)
       // Para leer va el original si cabe: recomprimir le quita nitidez a las cifras.
       const original = /^(image\/(jpeg|png)|application\/pdf)$/.test(file.type) && file.size <= MAX_FILE_BYTES
       form.set('file', original ? file : await shrinkImage(file), 'comprobante')
-      ;({ kind, amount } = (await post('/api/depto/classify', form)) as { kind: string | null; amount: number | null })
+      ;({ kind, amount, paidOn } = (await post('/api/depto/classify', form)) as { kind: string | null; amount: number | null; paidOn: string | null })
     } catch { /* se marca a mano y el envío lo vuelve a revisar */ }
     setDrafts(list => list.map(d => {
       if (d.key !== key) return d
@@ -371,6 +454,7 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
       }
       const ids = Object.keys(next.amounts)
       if (next.read && !d.typed && ids.length === 1) next.amounts = { [ids[0]]: next.read }
+      if (paidOn && !d.dated) { next.paidOn = paidOn; next.dateRead = true }
       return next
     }))
   }
@@ -421,7 +505,8 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
   const about = first && !drafts.some(d => d.detected && d.detected !== first.label) ? first : null
 
   return (
-    <form className="card p-5 lg:p-6 space-y-4 lp-pop" style={cardShadow} onSubmit={e => { e.preventDefault(); void send() }}>
+    <form className={`lp-pop ${drafts.length ? 'space-y-4' : 'card p-5 lg:p-6 space-y-4 max-w-2xl mx-auto'} ${drafts.length ? 'max-w-2xl mx-auto lg:max-w-none' : ''}`}
+      style={drafts.length ? undefined : cardShadow} onSubmit={e => { e.preventDefault(); void send() }} {...dropTarget(add)}>
       <div className="flex items-center justify-between gap-3">
         <button type="button" onClick={onBack} className={`flex items-center gap-1.5 text-sm font-bold min-h-[44px] -my-3 rounded-xl ${focusRing}`} style={{ color: 'var(--primary-text)' }}>
           <ArrowLeft className="w-4 h-4" aria-hidden /> Volver
@@ -438,18 +523,22 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
 
       {first?.reason && <p className="rounded-2xl px-4 py-3 text-sm" style={{ background: 'var(--surface-2)', color: 'var(--ink)' }}>«{first.reason}»</p>}
 
+      <div className={drafts.length ? 'space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6 lg:items-start' : 'space-y-4'}>
+      <div className={drafts.length ? `space-y-4 lg:space-y-0 lg:grid lg:gap-4 ${drafts.length > 1 ? 'xl:grid-cols-2' : ''}` : 'hidden'}>
       {drafts.map((d, n) => (
-        <fieldset key={d.key} className="rounded-2xl p-3 space-y-3 min-w-0" style={{ background: 'var(--surface-2)' }}>
+        <fieldset key={d.key} className="rounded-2xl lg:rounded-3xl p-3 lg:p-4 min-w-0"
+          style={{ background: 'var(--surface)', border: '1.5px solid var(--surface-2)' }}>
           <legend className="sr-only">Comprobante {n + 1}</legend>
-          <div className="flex gap-3">
+          {/* Celular: imagen y opciones arriba, datos abajo. Computador: la imagen a un lado, para comparar. */}
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 lg:gap-x-4 lg:grid-rows-[auto_1fr]">
             {d.preview ? (
               <button type="button" onClick={() => setZoom(d.preview)} aria-label={`Ver en grande el comprobante ${n + 1}`}
-                className={`w-24 h-32 shrink-0 rounded-xl overflow-hidden ${focusRing}`} style={{ background: 'var(--surface)' }}>
+                className={`w-24 h-32 lg:w-36 lg:h-full lg:min-h-[18rem] lg:row-span-2 rounded-xl overflow-hidden ${focusRing}`} style={{ background: '#FFFFFF' }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={d.preview} alt="" className="w-full h-full object-cover object-top" />
+                <img src={d.preview} alt="" className="w-full h-full object-cover object-top lg:object-contain" />
               </button>
             ) : (
-              <span className="w-24 h-32 shrink-0 rounded-xl flex items-center justify-center text-xs font-bold" style={{ background: 'var(--surface)', color: 'var(--ink-2)' }}>PDF</span>
+              <span className="w-24 h-32 lg:w-36 lg:h-full lg:row-span-2 rounded-xl flex items-center justify-center text-xs font-bold" style={{ background: 'var(--surface-2)', color: 'var(--ink-2)' }}>PDF</span>
             )}
             <div className="min-w-0 flex-1">
               <div className="flex items-start justify-between gap-2">
@@ -468,18 +557,18 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
                   if (!on && taken.has(i.id)) return null
                   return (
                     <button key={i.id} type="button" aria-pressed={on} onClick={() => toggle(d.key, i)}
-                      className={`min-h-[44px] px-3 rounded-xl text-sm font-bold ${on ? 'cta-primary' : ''} ${focusRing}`}
-                      style={on ? undefined : { background: 'var(--surface)', color: 'var(--ink)' }}>
+                      className={`min-h-[44px] px-3 rounded-xl text-sm font-bold leading-tight ${on ? 'cta-primary' : ''} ${focusRing}`}
+                      style={on ? undefined : { background: 'var(--surface-2)', color: 'var(--ink)' }}>
                       {i.label}{i.month !== today.slice(0, 7) ? ` de ${monthName(i.month)}` : ''}
                     </button>
                   )
                 })}
               </div>
             </div>
-          </div>
 
+          <div className="col-span-2 lg:col-span-1 space-y-3 min-w-0">
           {Object.keys(d.amounts).length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
               {Object.entries(d.amounts).map(([id, v]) => {
                 const i = items.find(x => x.id === id)
                 return (
@@ -495,18 +584,30 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
               <label className="block text-xs font-semibold" style={{ color: 'var(--ink-2)' }}>
                 Fecha del pago
                 <input type="date" max={today} value={d.paidOn} className={field + ' mt-1 text-base'} style={fieldStyle}
-                  onChange={e => update(d.key, x => ({ ...x, paidOn: e.target.value }))} />
+                  onChange={e => update(d.key, x => ({ ...x, paidOn: e.target.value, dated: true, dateRead: false }))} />
               </label>
             </div>
           )}
-          {d.read && Object.values(d.amounts).includes(d.read) && !d.typed && (
-            <p className="text-xs" style={{ color: 'var(--ink-2)' }}>Leímos el monto de la imagen. Revisa que esté bien.</p>
-          )}
+          {Object.keys(d.amounts).length > 0 && (() => {
+            const amount = !!d.read && !d.typed && Object.values(d.amounts).includes(d.read)
+            if (!amount && !d.dateRead) return null
+            return (
+              <p className="text-xs" style={{ color: 'var(--ink-2)' }}>
+                Leímos {amount && d.dateRead ? 'el monto y la fecha' : amount ? 'el monto' : 'la fecha'} de la imagen. Revisa que {amount && d.dateRead ? 'estén' : 'esté'} bien.
+              </p>
+            )
+          })()}
           {d.error && <p className="text-sm font-bold" role="alert" style={{ color: 'var(--coral-ink)' }}>{d.error}</p>}
+          </div>
+          </div>
         </fieldset>
       ))}
+      </div>
 
-      <label className={`flex items-center justify-center gap-3 px-4 rounded-2xl cursor-pointer text-center focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 ${drafts.length ? 'min-h-[56px]' : 'flex-col py-8'}`}
+      {/* Computador: resumen y envío siempre a la vista. */}
+      <div className={drafts.length ? 'flex flex-col gap-4 lg:sticky lg:top-4' : 'flex flex-col gap-4'}>
+
+      <label className={`lg:order-2 flex items-center justify-center gap-3 px-4 rounded-2xl cursor-pointer text-center focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 ${drafts.length ? 'min-h-[56px]' : 'flex-col py-8'}`}
         style={{ background: 'var(--primary-soft)', border: '1.5px dashed var(--primary-text)' }}>
         <Paperclip className={drafts.length ? 'w-4 h-4' : 'w-7 h-7'} style={{ color: 'var(--primary-text)' }} aria-hidden />
         <span className="text-base font-bold" style={{ color: 'var(--primary-text)' }}>
@@ -521,15 +622,21 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
           onChange={e => { add(e.target.files); e.target.value = '' }} />
       </label>
 
-      {error && <p className="text-sm font-semibold" role="alert" style={{ color: 'var(--coral-ink)' }}>{error}</p>}
+      {error && <p className="lg:order-3 text-sm font-semibold" role="alert" style={{ color: 'var(--coral-ink)' }}>{error}</p>}
 
       {drafts.length > 0 && (
-        <button type="submit" disabled={busy || !complete} className={primaryButton}>
-          {busy ? 'Enviando…' : drafts.length === 1 ? 'Enviar comprobante' : `Enviar ${drafts.length} comprobantes`}
-        </button>
-      )}
-      {drafts.length > 0 && !complete && (
-        <p className="text-xs text-center -mt-2" style={{ color: 'var(--ink-2)' }}>{reading ? 'Espera un momento, lo estamos leyendo.' : 'Falta marcar de qué es cada uno o su monto.'}</p>
+        <div className="space-y-3 lg:order-1 lg:card lg:p-5">
+          <div className="hidden lg:block">
+            <h2 className="text-sm font-bold mb-1" style={{ color: 'var(--ink)' }}>Vas a enviar</h2>
+            <Summary drafts={drafts} items={items} />
+          </div>
+          <button type="submit" disabled={busy || !complete} className={primaryButton}>
+            {busy ? 'Enviando…' : drafts.length === 1 ? 'Enviar comprobante' : `Enviar ${drafts.length} comprobantes`}
+          </button>
+          {!complete && (
+            <p className="text-xs text-center" style={{ color: 'var(--ink-2)' }}>{reading ? 'Espera un momento, lo estamos leyendo.' : 'Falta marcar de qué es cada uno o su monto.'}</p>
+          )}
+        </div>
       )}
 
       {first && first.kind !== 'rent' && first.state === 'falta' && drafts.length === 0 && (
@@ -542,6 +649,8 @@ function UploadForm({ first, items, today, token, onBack, onSent, onNotIssued }:
           Aún no me llega esta cuenta
         </button>
       )}
+      </div>
+      </div>
 
       {zoom && (
         <div role="dialog" aria-modal="true" aria-label="Comprobante en grande" className="fixed inset-0 z-50 flex flex-col p-4 gap-3"

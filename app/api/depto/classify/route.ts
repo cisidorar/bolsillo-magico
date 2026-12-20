@@ -6,7 +6,7 @@ import { readReceipt } from '@/lib/receipt-read'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-// Lee un archivo recién elegido para marcar de qué cuenta es y cuánto se pagó.
+// Lee un archivo recién elegido para marcar de qué cuenta es, cuánto se pagó y cuándo.
 // No guarda nada y solo responde eso: ni el texto ni las cuentas salen de aquí.
 export async function POST(request: Request) {
   if (Number(request.headers.get('content-length') ?? 0) > MAX_FILE_BYTES + 100_000) return reply({ error: 'El archivo pesa más de 4 MB' }, 413)
@@ -21,9 +21,10 @@ export async function POST(request: Request) {
   const type = detectType(bytes)
   if (!type) return reply({ error: 'Envía una foto (JPG o PNG) o un PDF' }, 415)
 
-  const { text, amount } = await readReceipt(bytes, type)
+  const { text, amount, paidOn } = await readReceipt(bytes, type, session.today)
   return reply({
     amount,
+    paidOn,
     kind: detectKind(text, {
       rent: process.env.TENANT_RENT_ACCOUNT ?? '',
       building: process.env.TENANT_BUILDING_ACCOUNT ?? '',

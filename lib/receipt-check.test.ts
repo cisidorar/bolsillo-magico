@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { checkReceipt, detectKind, findAmount } from './receipt-check'
+import { checkReceipt, detectKind, findAmount, findDate } from './receipt-check'
 
 const ACCOUNT = '000111222333' // ficticias
 const BUILDING = '9999999999'
@@ -68,5 +68,21 @@ describe('findAmount', () => {
     expect(findAmount('$28.50')).toBe(null) // cifra cortada
     expect(findAmount('Monto $10.000 Saldo $250.000')).toBe(null)
     expect(findAmount('Nº de cuenta 1234567 Fecha 07/12/2026')).toBe(null)
+  })
+})
+
+describe('findDate', () => {
+  const today = '2026-12-20'
+  it('lee la fecha del pago', () => {
+    expect(findDate('Fecha 01/12/2026 Hora 00:37:11', today)).toBe('2026-12-01')
+    expect(findDate('- 07-12-2026', today)).toBe('2026-12-07')
+  })
+
+  it('prefiere no rellenar a rellenar mal', () => {
+    expect(findDate('7/12/2026', today)).toBe(null)
+    expect(findDate('31/11/2026', today)).toBe(null)
+    expect(findDate('25/12/2026', today)).toBe(null) // futura
+    expect(findDate('07/12/2020', today)).toBe(null) // muy antigua
+    expect(findDate('01/12/2026 y 05/12/2026', today)).toBe(null)
   })
 })

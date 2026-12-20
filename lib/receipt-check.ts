@@ -58,3 +58,20 @@ export function findAmount(text: string): number | null {
   const values = Array.from(new Set(found.filter(v => v >= 100 && v < 100_000_000)))
   return values.length === 1 ? values[0] : null
 }
+
+/**
+ * La fecha del pago (YYYY-MM-DD): la única «dd/mm/aaaa» del último año que no
+ * sea futura. Exige dos cifras en día y mes; una sola suele ser una mal leída.
+ */
+export function findDate(text: string, today: string): string | null {
+  const limit = new Date(today + 'T12:00:00')
+  limit.setFullYear(limit.getFullYear() - 1)
+  const found = Array.from(text.matchAll(/(?<!\d)(\d{2})[/-](\d{2})[/-](\d{4})(?!\d)/g), ([, d, m, y]) => {
+    const iso = `${y}-${m}-${d}`
+    const date = new Date(iso + 'T12:00:00')
+    const real = !Number.isNaN(date.getTime()) && date.getDate() === Number(d)
+    return real && iso <= today && date >= limit ? iso : null
+  })
+  const values = Array.from(new Set(found.filter((v): v is string => v !== null)))
+  return values.length === 1 ? values[0] : null
+}
