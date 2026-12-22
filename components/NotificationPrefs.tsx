@@ -185,7 +185,7 @@ export default function NotificationPrefs({
       dbCol:    'notify_deposit_maturity',
       icon:     <Timer className="w-5 h-5" style={{ color: 'var(--primary)' }} />,
       title:    'Vencimiento de depósitos',
-      subtitle: 'Aviso el día que vence un depósito a plazo para que puedas renovarlo o retirarlo.',
+      subtitle: 'Un correo 5 días después del vencimiento, con lo que ganaste, para que lo registres.',
     },
     {
       key:      'notifyMarketDrop',
