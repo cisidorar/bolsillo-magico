@@ -194,9 +194,19 @@ function buildSignals(
 // (dólar observado, Banco Central de Chile) — mismo proveedor sin API key que
 // ya usa lib/cl-indicators.ts para UF/IPC, y de paso es la tasa "oficial"
 // chilena en vez de una cruzada vía EUR.
+//
+// Dic 2026 (21 y 22-dic: FUNCTION_INVOCATION_TIMEOUT, sin precios, gráfico ni
+// señales ese día): este fetch era el PRIMER paso del cron y no tenía techo de
+// tiempo. Cuando mindicador.cl no responde, la llamada queda colgada hasta que
+// Vercel mata la función a los 60s — sin que corra nada de lo que viene después
+// (el try/catch no ayuda: no hay excepción, solo espera). /api/stock-price ya
+// tenía este mismo techo (FX_TIMEOUT); acá se había quedado afuera. Con 5s, el
+// peor caso es perder el refresco del dólar de ese día (se reintenta mañana).
+const USDCLP_TIMEOUT_MS = 5_000
+
 async function refreshUsdClp(supabase: SupabaseClient): Promise<void> {
   try {
-    const r = await fetch('https://mindicador.cl/api/dolar', { cache: 'no-store' })
+    const r = await fetch('https://mindicador.cl/api/dolar', { cache: 'no-store', signal: AbortSignal.timeout(USDCLP_TIMEOUT_MS) })
     if (!r.ok) return
     const d = await r.json()
     const price = d?.serie?.[0]?.valor as number | undefined
