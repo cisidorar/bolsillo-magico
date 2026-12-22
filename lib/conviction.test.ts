@@ -161,41 +161,95 @@ describe('computeConviction', () => {
 })
 
 describe('isActionableBuyNow', () => {
+  /** Lo mínimo que mira la función: los tramos y la etiqueta del rating. */
+  const forBuy = (buy: { now: boolean }[], label: TechnicalRating['label'] = 'compra') => ({ buy, rating: { label } })
+
   // Regresión (jul 2026, a pedido de Cas): el panel "¿Qué comprar hoy?" decía
   // "la mejor compra hoy es X" con tier de convicción alto, mientras el
   // detalle de X (que mira a.buy) decía "no compres hoy" por falta de
   // gatillo técnico — mismo dato, dos lecturas contradictorias.
   it('tier de compra sin ningún tramo "now" en a.buy → NO es accionable hoy', () => {
     const conviction = { tier: 'compra_fuerte' as const }
-    expect(isActionableBuyNow({ buy: [{ now: false }, { now: false }] }, conviction)).toBe(false)
+    expect(isActionableBuyNow(forBuy([{ now: false }, { now: false }]), conviction)).toBe(false)
   })
 
   it('tier de compra CON un tramo "now" en a.buy → sí es accionable hoy', () => {
     const conviction = { tier: 'compra' as const }
-    expect(isActionableBuyNow({ buy: [{ now: false }, { now: true }] }, conviction)).toBe(true)
+    expect(isActionableBuyNow(forBuy([{ now: false }, { now: true }]), conviction)).toBe(true)
   })
 
   it('tramo "now" presente pero tier no es de compra → no es accionable', () => {
     const conviction = { tier: 'neutral' as const }
-    expect(isActionableBuyNow({ buy: [{ now: true }] }, conviction)).toBe(false)
+    expect(isActionableBuyNow(forBuy([{ now: true }]), conviction)).toBe(false)
+  })
+
+  // Dic 2026 (caso PFE, reportado por Cas): PFE el 14 de diciembre tenía
+  // rating "Neutral — esperar" (gatillos en 0: MACD bajista −1, piso +1) y
+  // convicción 75/100 por riesgo/recompensa y fuerza relativa. La app dijo
+  // "comprar hoy" y al día siguiente dijo "Venta". Sin lectura de compra no
+  // hay compra de hoy, por alto que esté el score.
+  it('rating neutral → no es accionable aunque el tier sea compra_fuerte y haya tramo "now"', () => {
+    const conviction = { tier: 'compra_fuerte' as const }
+    expect(isActionableBuyNow(forBuy([{ now: true }], 'neutral'), conviction)).toBe(false)
+  })
+
+  it('rating de venta → nunca es accionable', () => {
+    const conviction = { tier: 'compra_fuerte' as const }
+    expect(isActionableBuyNow(forBuy([{ now: true }], 'venta'), conviction)).toBe(false)
+    expect(isActionableBuyNow(forBuy([{ now: true }], 'venta_fuerte'), conviction)).toBe(false)
   })
 
   // D4 (roadmap de calidad de decisión): en régimen bajista el listón sube —
   // 'compra' ya no basta, exige 'compra_fuerte'.
   it('régimen bajista + tier "compra" (no fuerte) → NO es accionable', () => {
     const conviction = { tier: 'compra' as const }
-    expect(isActionableBuyNow({ buy: [{ now: true }] }, conviction, 'bajista')).toBe(false)
+    expect(isActionableBuyNow(forBuy([{ now: true }]), conviction, 'bajista')).toBe(false)
   })
 
   it('régimen bajista + tier "compra_fuerte" → sí es accionable', () => {
     const conviction = { tier: 'compra_fuerte' as const }
-    expect(isActionableBuyNow({ buy: [{ now: true }] }, conviction, 'bajista')).toBe(true)
+    expect(isActionableBuyNow(forBuy([{ now: true }]), conviction, 'bajista')).toBe(true)
   })
 
   it('régimen alcista o sin régimen → se comporta igual que antes (compra basta)', () => {
     const conviction = { tier: 'compra' as const }
-    expect(isActionableBuyNow({ buy: [{ now: true }] }, conviction, 'alcista')).toBe(true)
-    expect(isActionableBuyNow({ buy: [{ now: true }] }, conviction, undefined)).toBe(true)
+    expect(isActionableBuyNow(forBuy([{ now: true }]), conviction, 'alcista')).toBe(true)
+    expect(isActionableBuyNow(forBuy([{ now: true }]), conviction, undefined)).toBe(true)
+  })
+})
+
+// Dic 2026 (caso PFE): el número y la frase tienen que apuntar al mismo lado.
+describe('el veredicto de convicción no contradice al rating', () => {
+  /** Acción atractiva (riesgo chico, techo lejos) pero sin gatillo hoy. */
+  const attractive = (label: TechnicalRating['label']) => {
+    const scores = label === 'neutral' ? { score: 2, triggerScore: 0 }
+      : label === 'compra' || label === 'compra_fuerte' ? { score: 3, triggerScore: 1 }
+      : { score: -4, triggerScore: -3 }
+    return baseAnalysis({
+      rating: rating({ label, action: label, ...scores }),
+      alarm: 97,
+      resistanceLevels: [{ price: 118, touches: 2, firstDate: '2025-01-01', lastDate: '2025-05-01', weeksActive: 20, weeksSinceLast: 1, distPct: 18 }],
+      returns: { m1: 2, m6: 30, y1: 40 },
+    })
+  }
+
+  it('rating neutral con score alto: el tier baja a neutral y el texto dice que falta gatillo', () => {
+    const r = computeConviction(attractive('neutral'), null, 0)
+    expect(r.score).toBeGreaterThanOrEqual(55)      // la acción sigue siendo buena candidata
+    expect(r.tier).toBe('neutral')                  // pero hoy no es compra
+    expect(r.verdict).toMatch(/no hay gatillo/i)
+    expect(r.verdict).not.toMatch(/compra clara/i)
+  })
+
+  it('rating de venta nunca queda como compra, aunque el score dé alto', () => {
+    const r = computeConviction(attractive('venta'), null, 0)
+    expect(['evitar', 'venta', 'neutral']).toContain(r.tier)
+    expect(r.verdict).toMatch(/no compres/i)
+  })
+
+  it('con rating de compra el veredicto queda intacto', () => {
+    const r = computeConviction(attractive('compra'), null, 0)
+    expect(['compra', 'compra_fuerte']).toContain(r.tier)
   })
 })
 

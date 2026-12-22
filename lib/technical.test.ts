@@ -318,3 +318,114 @@ describe('pesos de gatillos del rating', () => {
     expect(sawGolden).toBe(true)
   })
 })
+
+// ── Confirmación del quiebre de la SMA200 (dic 2026, caso PFE) ───────────────
+// Cas compró PFE el lunes 14 con la app diciendo "compra" y el martes 15 le
+// dijo "Venta": el precio cerró 0.7% bajo su SMA200 un solo día y el estado de
+// tendencia saltó de +2 a −1. El estado de fondo ahora pide confirmación.
+describe('quiebre de la SMA200 sin confirmar', () => {
+  /** Agrega `days` cierres, cada uno a `underPct` % bajo la SMA200 resultante
+   *  (negativo = por encima). Despeja x en x = (1−u)·(S199+x)/200. */
+  function appendAtSma(base: number[], underPct: number, days = 1): number[] {
+    const out = [...base]
+    const u = underPct / 100
+    for (let d = 0; d < days; d++) {
+      const s199 = out.slice(-199).reduce((a, b) => a + b, 0)
+      out.push((1 - u) * s199 / (199 + u))
+    }
+    return out
+  }
+
+  it('un cierre apenas bajo la media (0.7%) NO cambia el estado de tendencia', () => {
+    const a = analyze(toCandles(appendAtSma(uptrendCloses(320), 0.7)))
+    expect(a.trend.aboveSma200).toBe(true)
+    expect(a.rating.trendScore).toBeGreaterThan(0)
+    expect(a.trend.distPct).toBeLessThan(0)          // el precio SÍ está abajo, y se informa
+    expect((a.trend.weeksInState ?? 0)).toBeGreaterThan(1)   // la racha no se reinicia por un día
+  })
+
+  it('…pero lo avisa el mismo día con una señal propia que no puntúa', () => {
+    const a = analyze(toCandles(appendAtSma(uptrendCloses(320), 0.7)))
+    const sig = a.signals.find(s => s.kind === 'sma200_unconfirmed')
+    expect(sig).toBeDefined()
+    expect(sig!.tone).toBe('gold')                   // chip, no banner (jerarquía UX5)
+    expect(sig!.title).toMatch(/promedio largo/i)
+    // La señal informa, no castiga: con la tendencia intacta la lectura no
+    // puede ser "Venta fuerte" por un cierre de un día.
+    expect(a.rating.label).not.toBe('venta_fuerte')
+  })
+
+  it('dos cierres seguidos abajo sí confirman el cambio de estado', () => {
+    const a = analyze(toCandles(appendAtSma(uptrendCloses(320), 0.7, 2)))
+    expect(a.trend.aboveSma200).toBe(false)
+    expect(a.signals.some(s => s.kind === 'sma200_unconfirmed')).toBe(false)
+  })
+
+  it('un quiebre amplio (≥1.5%) confirma de inmediato, sin esperar al día siguiente', () => {
+    const a = analyze(toCandles(appendAtSma(uptrendCloses(320), 3)))
+    expect(a.trend.aboveSma200).toBe(false)
+    expect(a.signals.some(s => s.kind === 'sma200_unconfirmed')).toBe(false)
+  })
+
+  it('con el precio alternando a ambos lados día por medio, el estado no se da vuelta', () => {
+    // Nunca hay dos cierres seguidos del mismo lado ni un quiebre amplio: el
+    // estado tiene que quedarse quieto, no invertirse cada día (que es lo que
+    // pasaba al mirar solo "¿ayer estuvo del otro lado?").
+    const flapping = Array.from({ length: 330 }, (_, i) => 100 + (i % 2 === 0 ? -0.3 : 0.3))
+    const states = Array.from({ length: 10 }, (_, k) =>
+      analyze(toCandles(flapping.slice(0, flapping.length - k))).trend.aboveSma200)
+    expect(new Set(states).size).toBe(1)
+  })
+
+  it('es simétrico: un solo cierre por encima en tendencia bajista no la vuelve alcista', () => {
+    const a = analyze(toCandles(appendAtSma(downtrendCloses(320), -0.7)))
+    expect(a.trend.aboveSma200).toBe(false)
+    expect(a.signals.some(s => s.kind === 'sma200_unconfirmed')).toBe(true)
+    expect(['compra', 'compra_fuerte']).not.toContain(a.rating.label)
+    expect(a.buy).toEqual([])                        // bajo la media larga: sin plan de compra
+  })
+})
+
+// ── "Está en la zona del piso" no es "compra ahora" (dic 2026) ───────────────
+// Casos PFE (11 y 14 dic) y MSFT (5 días seguidos de nov): con la lectura en
+// Neutral, el tramo decía "ahora — está en la zona del piso" mientras el plan
+// de entrada de la misma rama decía "compra SI respeta el piso un par de
+// cierres". Estar cerca de un piso no es que el piso haya aguantado.
+describe('tramo de compra en la zona del piso', () => {
+  /** Base plana, salto de nivel y dos visitas a un piso ~119 bien por encima
+   *  de la SMA200, con el techo lejos (no es rango estrecho): la forma exacta
+   *  en la que PFE y MSFT quedaban "Neutral, pero compra ahora". */
+  const seg = (from: number, to: number, n: number) =>
+    Array.from({ length: n }, (_, i) => from + (to - from) * (i + 1) / n + Math.sin(i / 3) * 0.4)
+  const floorVisits = [
+    ...Array.from({ length: 240 }, (_, i) => 100 + Math.sin(i / 5) * 1.5),
+    ...seg(100, 131, 18),
+    ...seg(131, 120, 18), ...seg(120, 132, 18),
+    ...seg(132, 120.5, 18), ...seg(120.5, 131, 18),
+    ...seg(131, 121, 12),
+  ]
+
+  it('con la lectura en Neutral, el tramo queda condicionado — no "ahora"', () => {
+    const days: ReturnType<typeof analyze>[] = []
+    for (let n = 300; n <= floorVisits.length; n++) {
+      const a = analyze(toCandles(floorVisits.slice(0, n)))
+      const isBuy = a.rating.label === 'compra' || a.rating.label === 'compra_fuerte'
+      if (!isBuy && a.trend.aboveSma200 && a.signals.some(s => s.kind === 'near_support')) days.push(a)
+    }
+    expect(days.length).toBeGreaterThan(0)      // el caso ocurre de verdad en la serie
+    for (const a of days) {
+      expect(a.buy.some(t => t.now)).toBe(false)
+      expect(a.buy.map(t => t.cond).join(' ')).toMatch(/aguanta/)
+      // El tramo y el plan de entrada dicen lo mismo (antes se contradecían)
+      expect(a.entryPlan).toMatch(/respeta el piso|cierres/)
+    }
+  })
+
+  it('ningún día sin lectura de compra ofrece un tramo ejecutable hoy', () => {
+    for (let n = 300; n <= floorVisits.length; n++) {
+      const a = analyze(toCandles(floorVisits.slice(0, n)))
+      const isBuy = a.rating.label === 'compra' || a.rating.label === 'compra_fuerte'
+      if (!isBuy) expect(a.buy.some(t => t.now)).toBe(false)
+    }
+  })
+})

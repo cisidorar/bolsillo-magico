@@ -507,22 +507,52 @@ export function analyze(candles: DailyCandles): TechnicalAnalysis {
   const atrPct = atr14 !== null ? Math.round((atr14 / price) * 1000) / 10 : null
 
   // ── Tendencia de fondo con persistencia ───────────────────────────────────
+  // Dic 2026 (caso PFE, reportado por Cas): el estado era el cierre de HOY
+  // contra la media, sin confirmación. PFE cerró 0.7% bajo su SMA200 un solo
+  // día y la tendencia saltó de +2 a −1 (3 puntos) — suficiente para pasar de
+  // "Compra fuerte" el lunes a "Venta" el martes con un movimiento de 0.7% en
+  // la media que define todo el estado. El resto del motor ya exige
+  // confirmación para no reaccionar a sustos de un día (la alarma de salida
+  // pide "2 cierres"); la tendencia de fondo, que es lo MENOS volátil del
+  // análisis, no la exigía.
+  //
+  // Ahora el estado solo cambia si el quiebre se confirma: dos cierres
+  // seguidos del nuevo lado, o uno solo pero amplio (≥1.5%, un quiebre
+  // violento no necesita esperar). Es simétrico: tampoco convierte un rebote
+  // de un día por encima de la media en "tendencia alcista".
+  //
+  // Se recorre la serie completa en vez de mirar solo los dos últimos cierres:
+  // con el precio bailando alrededor de la media, "ayer estuvo del otro lado"
+  // se cumple TODOS los días y el estado terminaría invirtiéndose en vez de
+  // quedarse quieto, que es justo lo contrario de lo que busca la regla.
+  const SMA200_CONFIRM_PCT = 1.5
   let aboveSma200: boolean | null = null
   let weeksInState: number | null = null
   let sma200Rising: boolean | null = null
   let distPct: number | null = null
+  /** Cerró del otro lado de la SMA200 hoy, pero sin confirmar: el estado sigue siendo el anterior. */
+  let sma200Unconfirmed = false
   if (sma200 !== null) {
-    aboveSma200 = price >= sma200
-    distPct = Math.round(((price - sma200) / sma200) * 1000) / 10
-    // Días consecutivos en el estado actual
-    let days = 0
-    for (let i = lastIdx; i >= 0; i--) {
+    const rawSide = (i: number): boolean | null => {
       const m = sma200Full[i]
-      if (m === null) break
-      if ((closes[i] >= m) !== aboveSma200) break
-      days++
+      return m === null || m === undefined ? null : closes[i] >= m
     }
-    weeksInState = Math.max(1, Math.round(days / 5))
+    let state: boolean | null = null
+    let sinceIdx = lastIdx            // día en que el estado actual empezó
+    for (let i = 0; i <= lastIdx; i++) {
+      const raw = rawSide(i)
+      if (raw === null) continue
+      if (state === null) { state = raw; sinceIdx = i; continue }
+      if (raw === state) continue
+      const m = sma200Full[i]!
+      const wide    = Math.abs((closes[i] - m) / m) * 100 >= SMA200_CONFIRM_PCT
+      const twoDays = rawSide(i - 1) === raw
+      if (wide || twoDays) { state = raw; sinceIdx = i }
+    }
+    aboveSma200 = state
+    sma200Unconfirmed = state !== null && rawSide(lastIdx) !== state
+    distPct = Math.round(((price - sma200) / sma200) * 1000) / 10
+    weeksInState = Math.max(1, Math.round((lastIdx - sinceIdx + 1) / 5))
     // Pendiente de la media en ~3 meses (63 días hábiles)
     const before = sma200Full[lastIdx - 63]
     if (before !== null && before !== undefined) sma200Rising = sma200 > before
@@ -698,6 +728,20 @@ export function analyze(candles: DailyCandles): TechnicalAnalysis {
         ? `Hay un piso probado (${fmtLevel(supportLevels[0].price)}, ${supportLevels[0].touches} toques) pero queda lejos: entre el precio y esa zona hay un vacío — si cae, puede caer de corrido hasta allá.`
         : `El piso más cercano (${fmtLevel(supportLevels[0].price)}) tiene 1 solo toque y no alcanza como red probada. Subió tan rápido que no dejó zonas de compra afirmadas: si cae, puede caer de corrido.`,
     tech: 'Sin soporte de ≥2 toques a menos de 12%',
+  })
+  // Quiebre de la media larga sin confirmar (ver SMA200_CONFIRM_PCT arriba):
+  // el estado de tendencia todavía no cambió, pero el usuario tiene que
+  // enterarse hoy, no mañana. No puntúa — si puntuara, volvería el salto de
+  // "Compra fuerte" a "Venta" en un día que esta confirmación vino a evitar.
+  if (sma200Unconfirmed && sma200 !== null) signals.push({
+    kind: 'sma200_unconfirmed', tone: 'gold', trigger: true,
+    title: aboveSma200 === true
+      ? `Hoy cerró bajo su promedio largo (${fmtLevel(sma200)}) por primera vez`
+      : `Hoy cerró sobre su promedio largo (${fmtLevel(sma200)}) por primera vez`,
+    detail: aboveSma200 === true
+      ? 'Un solo cierre apenas por debajo todavía no cambia la tendencia de fondo: pasa seguido y se revierte al día siguiente. Si mañana vuelve a cerrar abajo, ahí sí cambia la lectura — hoy es para mirar, no para actuar.'
+      : 'Un solo cierre apenas por encima todavía no confirma que la tendencia giró a favor. Si mañana aguanta, ahí sí cambia la lectura — comprar por este primer cierre es anticiparse.',
+    tech: `Cierre al otro lado de la SMA200 por menos de ${SMA200_CONFIRM_PCT}% — falta confirmación`,
   })
   if (distLowPct <= 5) signals.push({
     kind: 'near_52w_low', tone: 'coral', trigger: false,
@@ -1019,13 +1063,23 @@ export function analyze(candles: DailyCandles): TechnicalAnalysis {
       buy = [tr(30, `ahora (${fmtLevel(price)})`, true), tr(70, 'espera un respiro de unos días para el resto')]
     }
   } else if (onSupport && supRef) {
+    // Dic 2026 (casos PFE y MSFT, reportados por Cas): esta rama se alcanza
+    // solo cuando la lectura NO es de compra (las de compra salen arriba), y
+    // aun así marcaba now=true — "compra ahora, está en la zona del piso" con
+    // rating Neutral o Venta. Peor: el propio entryPlan de esta misma rama
+    // dice "Compra SI respeta el piso un par de cierres". El texto pedía
+    // confirmación y el tramo decía "ahora": dos lecturas opuestas del mismo
+    // dato. En el log real (signal_snapshots) esto produjo 8 de 19 señales de
+    // "comprar hoy" en 3 semanas — MSFT cinco días seguidos mientras caía
+    // −8.7pp contra el SPY, y PFE el 11 y el 14 de diciembre, un día antes de
+    // que perdiera el piso. Estar CERCA de un piso no es que el piso aguantó.
     const nextFloor = supportLevels.find(l => l.price < supRef.price * 0.99) ?? null
     buy = nextFloor
       ? [
-          tr(70, `ahora (${fmtLevel(price)}) — está en la zona del piso`, true),
+          tr(70, `si aguanta ${fmtLevel(supRef.price)} un par de cierres`),
           tr(30, `si baja al siguiente piso ${fmtLevel(nextFloor.price)}`),
         ]
-      : [tr(100, `ahora (${fmtLevel(price)}) — está en la zona del piso`, true)]
+      : [tr(100, `si aguanta ${fmtLevel(supRef.price)} un par de cierres`)]
   } else {
     buy = pullbackRef !== null ? [tr(100, `si baja a ~${fmtLevel(pullbackRef)}`)] : []
   }

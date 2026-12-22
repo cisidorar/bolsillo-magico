@@ -1,4 +1,4 @@
-import type { TechnicalAnalysis } from './technical'
+import type { TechnicalAnalysis, RatingLabel } from './technical'
 import type { LabelStat } from './signal-backtest'
 import type { RateDirection } from './rate-path'
 import type { RateSensitivityResult } from './rate-sensitivity'
@@ -145,6 +145,24 @@ export function computeConviction(
   else if (score >= 25) { tier = 'evitar';         verdict = 'Evita comprar: la evidencia está en contra.' }
   else                   { tier = 'venta';          verdict = 'No compres: la evidencia está claramente en contra.' }
 
+  // ── El veredicto no puede contradecir a la lectura técnica (dic 2026) ──────
+  // Caso real reportado por Cas: PFE el 14 de diciembre con rating "Neutral —
+  // esperar" y convicción 75/100 → "Compra clara: la evidencia está a favor".
+  // Dos frases opuestas sobre el mismo ticker el mismo día, y la segunda es la
+  // que se lee. Pasa porque tres de los cuatro componentes (riesgo/recompensa,
+  // track record, fuerza relativa) miden QUÉ TAN BUENA es la acción, y solo el
+  // técnico mira si HOY hay un gatillo: una acción atractiva sin gatillo saca
+  // 70+ igual. El score se conserva (esa información sirve: "buena candidata")
+  // pero el tier —que es lo que decide el ranking y el texto— queda topado por
+  // la lectura. Sin esto, cada arreglo del gatillo se filtra igual por acá.
+  if (!isBuyLabel && (tier === 'compra' || tier === 'compra_fuerte')) {
+    const sellRead = analysis.rating.label === 'venta' || analysis.rating.label === 'venta_fuerte'
+    tier    = sellRead ? 'evitar' : 'neutral'
+    verdict = sellRead
+      ? 'No compres hoy: por buena que se vea la acción, la lectura técnica está en contra.'
+      : 'Buena candidata, pero hoy no hay gatillo para entrar: espera.'
+  }
+
   return { score, tier, verdict, reasons }
 }
 
@@ -190,10 +208,17 @@ export function riskRewardRatio(analysis: Pick<TechnicalAnalysis, 'price' | 'ala
  * comporta exactamente igual que antes (compatibilidad hacia atrás).
  */
 export function isActionableBuyNow(
-  analysis:   { buy: { now: boolean }[] },
+  analysis:   { buy: { now: boolean }[]; rating: { label: RatingLabel } },
   conviction: Pick<ConvictionResult, 'tier'>,
   regime?:    MarketRegime | null,
 ): boolean {
+  // Dic 2026 (caso PFE): el candado explícito — "comprar hoy" exige que la
+  // propia lectura técnica diga compra. Antes bastaba un tramo con now=true y
+  // un tier de convicción alto, así que la app podía decir "Compra clara
+  // 75/100, compra hoy" mientras su rating decía "Neutral — esperar". El
+  // arreglo del tramo en lib/technical.ts ya quita ese now=true; esto deja la
+  // invariante escrita en un solo lugar para que no vuelva por otra rama.
+  if (analysis.rating.label !== 'compra' && analysis.rating.label !== 'compra_fuerte') return false
   const hasTrigger = analysis.buy.some(t => t.now)
   if (!hasTrigger) return false
   if (regime === 'bajista') return conviction.tier === 'compra_fuerte'

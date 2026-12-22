@@ -52,6 +52,21 @@ WatchlistPanel.tsx ('use client')    ← CRUD + quotes + panel expandible
 
 **`caution` (toma de ganancias):** `aboveSma200 && triggerScore ≤ −3` — presión bajista acumulada con tendencia aún alcista. Solo se muestra a quien tiene posición; llega antes que "Venta" (que requiere perder la SMA200).
 
+### Confirmación del quiebre de la SMA200 (dic 2026 — caso PFE)
+
+`aboveSma200` **no** es "el cierre de hoy contra la media": el estado cambia solo cuando el quiebre se confirma con **dos cierres seguidos** del nuevo lado, o con **uno solo amplio (≥1.5%)**. Se calcula en una pasada sobre toda la serie (mirar solo los dos últimos cierres invierte el estado cuando el precio baila alrededor de la media). `weeksInState` cuenta desde el último cambio *confirmado*, y el día sin confirmar se avisa con la señal `sma200_unconfirmed` (gold, informativa, **no puntúa**).
+
+Por qué: PFE cerró el 15-dic 0.7% bajo su SMA200 por un día y el estado saltó de +2 a −1 — tres puntos de score, suficiente para pasar de "compra" el lunes 14 a "Venta" el martes 15. La alarma de salida ya pedía "2 cierres" para no reaccionar a sustos de un día; la tendencia de fondo, que es lo menos volátil del análisis, no lo pedía. Es simétrico: un rebote de un día sobre la media tampoco abre lectura de compra.
+
+### "Comprar hoy" exige lectura de compra (dic 2026 — casos PFE y MSFT)
+
+Dos candados, porque la app llegó a decir "Compra clara 75/100, compra hoy" con su propio rating en "Neutral — esperar":
+
+1. El tramo de la rama "está en la zona del piso" (que se alcanza **solo** sin lectura de compra) quedaba `now: true` mientras el `entryPlan` de esa misma rama decía "compra SI respeta el piso un par de cierres". Ahora el tramo también es condicional. Estar cerca de un piso probado no es que el piso haya aguantado.
+2. `isActionableBuyNow()` exige `rating.label ∈ {compra, compra_fuerte}` además del tramo `now` y del tier de convicción.
+
+En `signal_snapshots` (log diario desde el 23-nov) eso eran 8 de 19 señales de "comprar hoy" en tres semanas: MSFT cinco días seguidos sobre el mismo piso mientras caía (−8.7pp vs SPY a 5 ruedas) y PFE el 11 y el 14-dic. Las 8 tenían `trigger_score ≤ 0` y promediaron **−5.5pp** vs SPY a 5 ruedas; las 11 con lectura de compra, **+1.7pp**.
+
 Cada `TechnicalSignal` lleva `trigger: boolean` (evento vs estado). Banner al tope del popup con contador a favor/en contra y la leyenda fija "regla automática — no es asesoría financiera".
 
 | Señal | Umbral | Tono | Gatillo |
