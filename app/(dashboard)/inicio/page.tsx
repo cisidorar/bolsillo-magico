@@ -847,17 +847,17 @@ export default async function DashboardPage() {
                         bar={(
                       <div className="h-3 rounded-full overflow-hidden flex" role="progressbar" aria-label="Presupuesto usado" aria-valuemin={0} aria-valuemax={100} aria-valuenow={usedPct} style={{ background: 'rgba(255,255,255,0.18)' }}>
                         <div
-                          className="h-full rc-grow"
+                          className="h-full rc-grow-seg"
                           style={{
                             width: `${usedPct}%`,
                             backgroundColor: isOver ? 'var(--coral-on-brand)' : 'var(--gold-on-brand)',
                           }}
                         />
                         {!isOver && pendingPct > 0 && (
-                          <div className="h-full rc-grow" style={{ width: `${pendingPct}%`, backgroundColor: 'color-mix(in srgb, var(--gold-on-brand) 45%, transparent)', ['--d' as string]: '60ms' }} />
+                          <div className="h-full rc-grow-seg" style={{ width: `${pendingPct}%`, backgroundColor: 'color-mix(in srgb, var(--gold-on-brand) 45%, transparent)', ['--d' as string]: '60ms' }} />
                         )}
                         {!isOver && upcomingPct > 0 && (
-                          <div className="h-full rc-grow" style={{ width: `${upcomingPct}%`, backgroundColor: 'rgba(255,255,255,0.22)', ['--d' as string]: '110ms' }} />
+                          <div className="h-full rc-grow-seg" style={{ width: `${upcomingPct}%`, backgroundColor: 'rgba(255,255,255,0.22)', ['--d' as string]: '110ms' }} />
                         )}
                       </div>
                         )}
@@ -1187,15 +1187,15 @@ export default async function DashboardPage() {
                       monthLabel={monthLabelForBar}
                       bar={(
                     <div className="h-2 bg-white/15 rounded-full overflow-hidden flex" role="progressbar" aria-label="Presupuesto usado" aria-valuemin={0} aria-valuemax={100} aria-valuenow={usedPct}>
-                      <div className="h-full rc-grow" style={{
+                      <div className="h-full rc-grow-seg" style={{
                         width: `${usedPct}%`,
                         backgroundColor: isOver ? 'var(--coral-on-brand)' : 'var(--gold-on-brand)',
                       }} />
                       {!isOver && pendingPct > 0 && (
-                        <div className="h-full rc-grow" style={{ width: `${pendingPct}%`, backgroundColor: 'color-mix(in srgb, var(--gold-on-brand) 45%, transparent)', ['--d' as string]: '60ms' }} />
+                        <div className="h-full rc-grow-seg" style={{ width: `${pendingPct}%`, backgroundColor: 'color-mix(in srgb, var(--gold-on-brand) 45%, transparent)', ['--d' as string]: '60ms' }} />
                       )}
                       {!isOver && upcomingPct > 0 && (
-                        <div className="h-full rc-grow" style={{ width: `${upcomingPct}%`, backgroundColor: 'rgba(255,255,255,0.22)', ['--d' as string]: '110ms' }} />
+                        <div className="h-full rc-grow-seg" style={{ width: `${upcomingPct}%`, backgroundColor: 'rgba(255,255,255,0.22)', ['--d' as string]: '110ms' }} />
                       )}
                     </div>
                       )}

@@ -56,6 +56,12 @@ const KNOWN_HIGH_RISK = new Set([
   'IBIT', 'FBTC', 'GBTC', 'BITB', 'ARKB', 'BITO', 'ETHE', 'ETHA',
   // Semiconductores / memoria: ciclo fuerte, caídas de 30-50% frecuentes (nov 2026)
   'NVDA', 'TSM', 'MU', 'SNDK', 'AMD', 'AVGO', 'SMCI',
+  // INTC: mismo ciclo de semis y además en reestructuración — se movió con el
+  // grupo en la caída del 22-dic (dic 2026). Va con sus pares, no como blue-chip.
+  'INTC',
+  // ANT: salió a bolsa el 19-nov-2026, sin historia ni media de largo plazo;
+  // volatilidad de IPO reciente (dic 2026). Revisar cuando junte meses de datos.
+  'ANT',
 ])
 
 /**

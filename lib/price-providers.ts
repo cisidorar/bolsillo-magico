@@ -33,7 +33,18 @@ function isoDaysAgo(days: number): string {
 
 // ── Tiingo (primaria) ─────────────────────────────────────────────────────────
 
-async function tiingoDaily(ticker: string, from: string, key: string, reasons: string[]): Promise<OhlcvRow[] | null> {
+/** Dividendo bruto por acción en su fecha ex (dic 2026). Tiingo lo trae en la
+ *  misma respuesta de precios (`divCash`, valor SIN ajustar), así que guardarlo
+ *  no cuesta ninguna llamada extra — ver lib/dividends.ts. */
+export interface DividendRow {
+  ticker:           string
+  ex_date:          string
+  amount_per_share: number
+}
+
+async function tiingoDaily(
+  ticker: string, from: string, key: string, reasons: string[], dividends?: DividendRow[],
+): Promise<OhlcvRow[] | null> {
   const url = `https://api.tiingo.com/tiingo/daily/${encodeURIComponent(ticker.toLowerCase())}/prices?startDate=${from}&token=${key}`
   try {
     const r = await fetch(url, {
@@ -42,8 +53,15 @@ async function tiingoDaily(ticker: string, from: string, key: string, reasons: s
       signal: AbortSignal.timeout(TIMEOUT),
     })
     if (!r.ok) { reasons.push(`Tiingo ${r.status}`); return null }
-    const d = await r.json() as { date: string; open?: number; high?: number; low?: number; close?: number; adjClose?: number; adjOpen?: number; adjHigh?: number; adjLow?: number; volume?: number }[]
+    const d = await r.json() as { date: string; open?: number; high?: number; low?: number; close?: number; adjClose?: number; adjOpen?: number; adjHigh?: number; adjLow?: number; volume?: number; divCash?: number }[]
     if (!Array.isArray(d) || d.length === 0) { reasons.push('Tiingo sin datos'); return null }
+    if (dividends) {
+      for (const row of d) {
+        if (typeof row.divCash === 'number' && row.divCash > 0) {
+          dividends.push({ ticker, ex_date: row.date.slice(0, 10), amount_per_share: row.divCash })
+        }
+      }
+    }
     return d.map(row => ({
       ticker,
       date:   row.date.slice(0, 10),
@@ -207,7 +225,8 @@ export async function syncTicker(supabase: SupabaseClient, ticker: string): Prom
   if (from > today) return { ticker, inserted: 0, source: 'al día', reasons }
 
   // Cadena de proveedores
-  const { rows, source } = await fetchChain(ticker, from, reasons)
+  const dividends: DividendRow[] = []
+  const { rows, source } = await fetchChain(ticker, from, reasons, dividends)
   if (!rows) return { ticker, inserted: 0, source: null, reasons }
 
   // ── Split no ajustado (nov 2026, caso SNDK 8×1) ────────────────────────────
@@ -268,19 +287,26 @@ export async function syncTicker(supabase: SupabaseClient, ticker: string): Prom
     // los datos no quedaron persistidos y no debe contarse como "sincronizado".
     return { ticker, inserted: 0, source: null, reasons }
   }
+  // Dividendos vistos en esta respuesta (solo Tiingo los trae). Un fallo acá no
+  // debe afectar al sync de precios: el dividendo se vuelve a ver en el próximo
+  // ticker/día, y la estimación es opcional.
+  if (dividends.length > 0 && !split) {
+    const { error: divErr } = await supabase.from('dividend_events').upsert(dividends, { onConflict: 'ticker,ex_date', ignoreDuplicates: true })
+    if (divErr) reasons.push(`dividend_events: ${divErr.message}`)
+  }
   return { ticker, inserted: toUpsert.length, source, reasons, ...(split ? { split } : {}) }
 }
 
 /** Cadena de proveedores: Tiingo → Alpha Vantage → Yahoo → Stooq. */
 async function fetchChain(
-  ticker: string, from: string, reasons: string[],
+  ticker: string, from: string, reasons: string[], dividends?: DividendRow[],
 ): Promise<{ rows: OhlcvRow[] | null; source: string | null }> {
   const tiingoKey = process.env.TIINGO_API_KEY
   const avKey     = process.env.ALPHAVANTAGE_API_KEY
   let rows: OhlcvRow[] | null = null
   let source: string | null = null
 
-  if (tiingoKey) { rows = await tiingoDaily(ticker, from, tiingoKey, reasons); if (rows) source = 'tiingo' }
+  if (tiingoKey) { rows = await tiingoDaily(ticker, from, tiingoKey, reasons, dividends); if (rows) source = 'tiingo' }
   if (!rows && avKey) { rows = await alphaVantageDaily(ticker, from, avKey, reasons); if (rows) source = 'alphavantage' }
   if (!rows) { rows = await yahooDaily(ticker, from, reasons); if (rows) source = 'yahoo' }
   if (!rows) { rows = await stooqDaily(ticker, from, reasons); if (rows) source = 'stooq' }

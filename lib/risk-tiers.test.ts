@@ -18,7 +18,13 @@ describe('defaultRiskTier', () => {
     expect(defaultRiskTier('AAPL')).toBe('medio')
     expect(defaultRiskTier('QQQ')).toBe('medio')
     expect(defaultRiskTier('GOOGL')).toBe('medio')
-    expect(defaultRiskTier('INTC')).toBe('medio')
+    expect(defaultRiskTier('MSFT')).toBe('medio')
+    expect(defaultRiskTier('XLE')).toBe('medio')
+  })
+
+  it('INTC (semis en reestructuración) y ANT (IPO reciente) → riesgo alto', () => {
+    expect(defaultRiskTier('INTC')).toBe('alto')
+    expect(defaultRiskTier('ANT')).toBe('alto')
   })
 
   it('ETF apalancado (vía detectLeverage) → riesgo alto, aunque sea un ETF', () => {

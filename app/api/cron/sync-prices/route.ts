@@ -16,6 +16,7 @@ import { cashFromTotals } from '@/lib/wallet-cash'
 import { computeThemeExposure, checkThemeCap } from '@/lib/theme-exposure'
 import { cautionStreak, cautionNote, type CautionDay } from '@/lib/caution-streak'
 import { NYSE_HOLIDAYS, todayEt, isNyseTradingDay } from '@/lib/nyse-calendar'
+import { planDividendEstimates, type DividendEvent, type ShareLot, type ExistingDividend } from '@/lib/dividends'
 
 // ── Cron diario: sincroniza OHLCV + arma las señales del digest diario ───────
 // Programado en vercel.json (22:30 UTC ≈ post-cierre NYSE). Protegido con
@@ -262,6 +263,71 @@ async function updateFomcAlert(supabase: SupabaseClient): Promise<{ meetingDate:
   } catch (err) {
     console.error('[sync-prices] updateFomcAlert falló:', err)
     return null
+  }
+}
+
+// ── Dividendos estimados (dic 2026) ──────────────────────────────────────────
+// Racional abona los dividendos a la billetera y cada uno había que cargarlo a
+// mano. Acá se registran como estimados (acciones antes de la fecha ex ×
+// dividendo por acción × 0,85 — ver lib/dividends.ts) y se reemplazan solos
+// cuando el usuario carga el real. Va ANTES del snapshot de cartera: el saldo
+// de billetera de ese snapshot ya los incluye. Nunca debe frenar el cron.
+async function registerEstimatedDividends(supabase: SupabaseClient): Promise<{ inserted: number; removed: number }> {
+  try {
+    const today = todayEt()
+    const since = new Date(new Date(today + 'T12:00:00').getTime() - 90 * 86_400_000).toISOString().slice(0, 10)
+    const [{ data: evRows }, { data: buyRows }, { data: sellRows }, { data: divRows }] = await Promise.all([
+      supabase.from('dividend_events').select('ticker, ex_date, amount_per_share').gte('ex_date', since),
+      supabase.from('stock_purchases').select('user_id, ticker, shares, purchase_date'),
+      supabase.from('stock_sales').select('user_id, ticker, shares_sold, sale_date'),
+      supabase.from('usd_purchases').select('id, user_id, purchase_date, notes, estimated, dividend_ticker, dividend_ex_date').eq('kind', 'dividend'),
+    ])
+    const events: DividendEvent[] = (evRows ?? []).map(r => ({
+      ticker: r.ticker as string, ex_date: r.ex_date as string, amount_per_share: Number(r.amount_per_share),
+    }))
+    if (events.length === 0) return { inserted: 0, removed: 0 }
+
+    const lotsByUser = new Map<string, ShareLot[]>()
+    const push = (u: string, l: ShareLot) => { const a = lotsByUser.get(u) ?? []; a.push(l); lotsByUser.set(u, a) }
+    for (const r of buyRows ?? []) push(r.user_id as string, { ticker: r.ticker as string, date: r.purchase_date as string, shares: Number(r.shares) })
+    for (const r of sellRows ?? []) push(r.user_id as string, { ticker: r.ticker as string, date: r.sale_date as string, shares: -Number(r.shares_sold) })
+
+    const existingByUser = new Map<string, ExistingDividend[]>()
+    for (const r of divRows ?? []) {
+      const a = existingByUser.get(r.user_id as string) ?? []
+      a.push({
+        id: r.id as string, date: r.purchase_date as string, notes: (r.notes as string | null) ?? null,
+        estimated: Boolean(r.estimated), dividend_ticker: (r.dividend_ticker as string | null) ?? null,
+        dividend_ex_date: (r.dividend_ex_date as string | null) ?? null,
+      })
+      existingByUser.set(r.user_id as string, a)
+    }
+
+    let inserted = 0, removed = 0
+    for (const [userId, lots] of lotsByUser) {
+      const plan = planDividendEstimates({ events, lots, existing: existingByUser.get(userId) ?? [], today })
+      if (plan.deleteIds.length > 0) {
+        const { error } = await supabase.from('usd_purchases').delete().in('id', plan.deleteIds).eq('user_id', userId).eq('estimated', true)
+        if (error) console.error('[sync-prices] borrar dividendos estimados falló:', error.message)
+        else removed += plan.deleteIds.length
+      }
+      if (plan.inserts.length > 0) {
+        const { error } = await supabase.from('usd_purchases').upsert(
+          plan.inserts.map(i => ({
+            user_id: userId, kind: 'dividend', usd_amount: i.usd_amount, total_paid_clp: null,
+            purchase_date: i.date, notes: i.notes, estimated: true,
+            dividend_ticker: i.ticker, dividend_ex_date: i.ex_date,
+          })),
+          { onConflict: 'user_id,dividend_ticker,dividend_ex_date', ignoreDuplicates: true },
+        )
+        if (error) console.error('[sync-prices] registrar dividendos estimados falló:', error.message)
+        else inserted += plan.inserts.length
+      }
+    }
+    return { inserted, removed }
+  } catch (err) {
+    console.error('[sync-prices] dividendos estimados falló:', err instanceof Error ? err.message : err)
+    return { inserted: 0, removed: 0 }
   }
 }
 
@@ -988,6 +1054,7 @@ export async function GET(request: Request) {
     // Curva diaria del valor de la cartera (pedido de Cas, ago 2026) — corre
     // para TODOS los usuarios con posiciones, no solo los que tienen
     // watchlist, así que va independiente del gate de computeDailySignals.
+    const dividends = await registerEstimatedDividends(supabase)
     const portfolioSnapshots = await snapshotAllPortfolioValues(supabase, tickers)
 
     // Señales del digest diario — solo tiene sentido si hay favoritos con historia
@@ -1026,6 +1093,7 @@ export async function GET(request: Request) {
       trailingStops,
       netWorthSnapshots,
       portfolioSnapshots,
+      dividends,
       fomcAlert,
       recurringRegistered,
     })

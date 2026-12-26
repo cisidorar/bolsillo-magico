@@ -316,7 +316,10 @@ export default function UsdWalletManager({ userId, allowedTabs, initialPurchases
       const incomeRow = { usd_amount: Math.round(amount * 100) / 100, purchase_date: form.date, notes: incomeNotes }
       if (editId) {
         const { error } = await supabase.from('usd_purchases')
-          .update({ ...incomeRow, kind: incomeKind }).eq('id', editId).eq('user_id', userId)
+          // `estimated: false`: guardar a mano un dividendo estimado lo confirma
+          // (el cron borra las estimaciones cuando aparece el dividendo real, pero
+          // no toca las que el usuario ya revisó).
+          .update({ ...incomeRow, kind: incomeKind, estimated: false }).eq('id', editId).eq('user_id', userId)
         setBusy(false)
         if (error) { setFormError(SAVE_ERROR); return }
         setPurchases(prev => prev.map(p => p.id === editId ? { ...p, ...incomeRow, kind: incomeKind } : p))

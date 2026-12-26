@@ -344,13 +344,29 @@ export async function registerRecurringForUser(supabase: SupabaseClient, userId:
 
     const feeDesc = `Cargo administración ${card.name}`
 
-    // Dedup: ¿ya existe este cargo en el período actual?
+    // Dic 2026 (Cas: "se cobró dos veces el cobro de administración"): Cas tenía
+    // el mismo cargo como recurrente ("Cargo administración CMR", $4.121, monto
+    // que ajusta cada mes) Y como `admin_fee` fijo de la tarjeta ($4.080). Cada
+    // vía deduplicaba mirando el MONTO exacto, así que ninguna reconocía a la
+    // otra y el 24-dic se registraron dos. Ahora: (1) si hay un recurrente
+    // activo con ese nombre, él manda y el cargo fijo de la tarjeta no se
+    // registra; (2) el dedup es por descripción en el período, sin mirar monto.
+    const { data: recurringFee } = await supabase
+      .from('recurring_expenses')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('is_active', true)
+      .ilike('name', feeDesc)
+      .limit(1)
+
+    if (recurringFee && recurringFee.length > 0) continue
+
+    // Dedup: ¿ya existe este cargo en el período actual (cualquier monto)?
     const { data: existing } = await supabase
       .from('expenses')
       .select('id')
       .eq('user_id', userId)
       .eq('payment_method_id', card.id)
-      .eq('amount', fee)
       .eq('description', feeDesc)
       .gte('date', start)
       .lte('date', end)

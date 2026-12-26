@@ -627,10 +627,16 @@
 /* clip-path en vez de scaleX: las puntas redondeadas de la barra no se aplastan mientras crece */
 @keyframes rcGrow { from { clip-path: inset(0 100% 0 0 round 9999px); } to { clip-path: inset(0 0 0 0 round 9999px); } }
 .rc-grow { animation: rcGrow .45s cubic-bezier(0.23, 1, 0.32, 1) both; animation-delay: var(--d, 0ms); }
+/* Segmentos de una barra apilada (presupuesto en /inicio): el recorte final de .rc-grow es una
+   pastilla (round 9999px) y con fill-mode `both` se queda puesto para siempre — cada segmento
+   terminaba con la punta ovalada y se veían huecos entre ellos. Aquí el recorte es recto: las
+   únicas puntas redondas son las del contenedor (rounded-full + overflow-hidden). */
+@keyframes rcGrowSeg { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.rc-grow-seg { animation: rcGrowSeg .45s cubic-bezier(0.23, 1, 0.32, 1) both; animation-delay: var(--d, 0ms); }
 .rc-collapse { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .22s cubic-bezier(0.23, 1, 0.32, 1), opacity .18s ease-out; }
 .rc-collapse[data-closed] { grid-template-rows: 0fr; opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .rc-grow { animation: none; }
+  .rc-grow, .rc-grow-seg { animation: none; }
   .rc-collapse { transition: none; }
 }
 
