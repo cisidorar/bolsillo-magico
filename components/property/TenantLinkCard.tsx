@@ -44,11 +44,16 @@ export default function TenantLinkCard({ propertyId }: { propertyId: string }) {
       {link.status === 'on' && (
         <>
           <p className="text-xs mt-3 px-3 py-2 rounded-xl truncate select-all" style={{ background: 'var(--surface-2)', color: 'var(--ink-2)' }}>{url}</p>
-          <div className="flex gap-2 mt-2">
+          <div className="flex flex-wrap gap-2 mt-2">
             <button onClick={async () => { await navigator.clipboard.writeText(url); setCopied(true) }}
               className="min-h-[44px] px-4 rounded-xl text-sm font-bold" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }}>
               {copied ? 'Copiado' : 'Copiar enlace'}
             </button>
+            <a href={url} target="_blank" rel="noreferrer"
+              className="min-h-[44px] inline-flex items-center px-4 rounded-xl text-sm font-semibold"
+              style={{ background: 'var(--surface-2)', color: 'var(--ink)' }}>
+              Ver su página
+            </a>
             <button disabled={busy} onClick={() => confirming ? change(revokeTenantLink) : setConfirming(true)}
               className="min-h-[44px] px-4 rounded-xl text-sm font-semibold disabled:opacity-50"
               style={{ background: 'var(--surface-2)', color: confirming ? 'var(--coral-ink)' : 'var(--ink-2)' }}>

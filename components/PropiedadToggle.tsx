@@ -40,8 +40,9 @@ export default function PropiedadToggle({
       {tabs.map(({ view, label, Icon }) => (
         <Link
           key={view}
+          aria-current={active === view ? 'page' : undefined}
           href={href(view)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+          className={`flex flex-1 items-center justify-center gap-1.5 px-3 min-h-[40px] rounded-lg text-xs font-semibold transition-all ${
             active === view ? 'view-toggle-active-purchase' : 'view-toggle-btn'
           }`}
         >

@@ -45,12 +45,16 @@ export default function TenantMailCard({ propertyId, tenantName, lacking, infoHr
     setBusy(false)
   }
 
-  if (!mail) return <div className="card p-5 min-h-[10rem] animate-pulse" aria-hidden />
+  if (!mail) return (
+    <div className="card p-5 space-y-3 animate-pulse" aria-hidden>
+      {['w-1/2', 'w-full', 'w-3/4'].map(w => <div key={w} className={`h-3.5 rounded ${w}`} style={{ background: 'var(--surface-2)' }} />)}
+    </div>
+  )
 
   const text =
     mail.status === 'hidden' ? `Activa el enlace para que ${tenantName} suba sus comprobantes sin crear cuenta.`
     : mail.status === 'no_email' ? `Agrega el correo de ${tenantName} en el contrato para poder avisarle.`
-    : mail.status === 'not_configured' ? `${tenantName} ya tiene su enlace, pero todavía no se le envían correos: falta configurar el envío.`
+    : mail.status === 'not_configured' ? `${tenantName} ya tiene su enlace, pero todavía no se le envían correos: falta agregar la clave de envío (RESEND_API_KEY) en Vercel.`
     : mail.status === 'off' ? `${tenantName} todavía no recibe avisos. Con la bienvenida le llega su enlace y empiezan los recordatorios.`
     : mail.status === 'on' && mail.remindersOff ? `${tenantName} apagó los recordatorios. Solo le llega la confirmación de lo que envía.`
     : 'Recibe el arriendo del mes, un aviso si falta algo y la confirmación de lo que envía.'
@@ -58,7 +62,7 @@ export default function TenantMailCard({ propertyId, tenantName, lacking, infoHr
   return (
     <section className="card p-5 flex flex-col" aria-labelledby="sec-avisos">
       <h2 id="sec-avisos" className="text-sm font-bold" style={{ color: 'var(--ink)', fontFamily: 'inherit' }}>Avisos a {tenantName}</h2>
-      <p className="text-sm mt-1 mb-4" style={{ color: 'var(--ink-2)' }}>{text}</p>
+      <p className={`text-sm mt-1 ${mail.status === 'not_configured' ? '' : 'mb-4'}`} style={{ color: 'var(--ink-2)' }}>{text}</p>
 
       <div className="mt-auto">
         {mail.status === 'off' && (

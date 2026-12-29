@@ -219,6 +219,9 @@ Generously rounded throughout — the system has no sharp corners outside of hai
 - **Clipped bars say so.** When one extreme value would flatten the rest (`RateBars`), clip the bar, keep the real number on it, and add a line saying it is clipped.
 - **Bars per period on mobile:** prefer HTML bars or horizontal rows over an SVG scaled to the container, which shrinks its type below reading size at 375px.
 
+### Ledgers
+Una lista de movimientos en el tiempo es un solo libro agrupado por mes, con filtro arriba; no varias listas lado a lado. Cada fila: ícono del tipo, nombre, una línea de estado con la fecha, y el monto. El color va en la línea de estado (sin etiquetas), y los identificadores internos nunca se muestran. Los números que se usan para pagar (cliente, ROL) se copian con un toque.
+
 ### Grouped disclosures
 - Secondary readings that open on demand live as rows of one card (`SignalRow`: 40px badge, title, summary, chevron), never as a stack of full-width collapsed cards.
 

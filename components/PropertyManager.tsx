@@ -39,6 +39,9 @@ import TenantMailCard from '@/components/property/TenantMailCard'
 import { UploadForm, post, type UploadApi } from '@/components/property/ReceiptUpload'
 import { allTenantItems } from '@/lib/tenant-portal'
 import TenantLinkCard from '@/components/property/TenantLinkCard'
+import ChargeLedger, { TONE_COLOR } from '@/components/property/ChargeLedger'
+import CopyValue from '@/components/property/CopyValue'
+import { ledgerStatus, publicRef } from '@/lib/property-ledger'
 import { summariesByCharge, type ReceiptLike, type ReceiptSummary } from '@/lib/receipts'
 import { getReceiptUrl, confirmRentReceipts, rejectReceipt } from '@/app/actions/property-receipts'
 
@@ -189,17 +192,6 @@ interface Props {
   receipts?: ReceiptLike[]
   /** Cobros que el arrendatario marcó como "aún no me llega". */
   notIssuedIds?: string[]
-}
-
-const STATUS_STYLE: Record<ChargeStatus, { label: string; color: string; bg: string }> = {
-  // `color` siempre pinta texto (los chips de abajo) — por eso usa las
-  // variantes -ink de mint/gold/coral (Ink-Token Rule / Gold-Ink Rule en
-  // DESIGN.md), no los tokens de fondo/ícono directamente.
-  paid:     { label: 'Pagado',    color: 'var(--mint-ink)',  bg: 'color-mix(in srgb, var(--mint) 14%, var(--surface))' },
-  partial:  { label: 'Parcial',   color: 'var(--gold-ink)',  bg: 'color-mix(in srgb, var(--gold) 14%, var(--surface))' },
-  overdue:  { label: 'Vencido',   color: 'var(--coral-ink)', bg: 'color-mix(in srgb, var(--coral) 14%, var(--surface))' },
-  due_soon: { label: 'Por vencer',color: 'var(--gold-ink)',  bg: 'color-mix(in srgb, var(--gold) 14%, var(--surface))' },
-  pending:  { label: 'Pendiente', color: 'var(--ink-3)', bg: 'var(--surface-2)' },
 }
 
 const KIND_OPTIONS = [
@@ -436,15 +428,6 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
     )
   }
 
-  const ownerCharges  = charges.filter(c => c.responsible === 'owner')
-  const tenantCharges = charges.filter(c => c.responsible === 'tenant')
-
-  // ── Derivados de la lista unificada por mes (sep 2026, mockup de Cas) ────
-  // "itera y aplica a toggle estado": reemplaza la banda de 4 stats + las
-  // cuatro tarjetas separadas (Vencidas/Cobros pendientes/Cuentas del
-  // mes/Del arrendatario) por un navegador de meses + una sola lista por mes.
-  // Arriendo mensual y dividendo ya viven en la pestaña Información, así que
-
   return (
     <>
       {/* Errores de acciones sin modal propio (ej. "Deshacer" directo en una
@@ -503,19 +486,17 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
         // — ficha de la propiedad a la izquierda, contrato/arrendatario y
         // crédito a la derecha.
         <div className="lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start space-y-5 lg:space-y-0">
+          <LeaseCard
+            lease={lease} ipcSeries={ipcSeries} today={today} busy={busy}
+            pendingAdjustment={pendingAdjustment}
+            onApplyAdjustment={() => pendingAdjustment && run(() => applyRentAdjustment(pendingAdjustment.id))}
+            onEdit={() => setLeaseForm(true)}
+            pastAdjustments={pastAdjustments}
+          />
           <div className="space-y-5">
             <PropertyCard property={property} onEdit={() => setPropForm(property)}
                           onAddMortgage={() => setDivForm(true)}
                           onAddUtilities={() => setUtilsForm(true)} />
-          </div>
-          <div className="space-y-5">
-            <LeaseCard
-              lease={lease} ipcSeries={ipcSeries} today={today} busy={busy}
-              pendingAdjustment={pendingAdjustment}
-              onApplyAdjustment={() => pendingAdjustment && run(() => applyRentAdjustment(pendingAdjustment.id))}
-              onEdit={() => setLeaseForm(true)}
-              pastAdjustments={pastAdjustments}
-            />
             <TenantLinkCard propertyId={property.id} />
             {property.mortgage_principal && (
               <MortgageCard property={property} charges={charges}
@@ -525,64 +506,30 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
         </div>
       ) : (
         // ── Cobros ────────────────────────────────────────────────────────
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => setChargeForm('new')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-bold active:scale-[.98] transition-transform"
-              style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }}
-            >
+        <ChargeLedger
+          charges={charges} today={today} receipts={receiptSummaries}
+          onOpen={c => setDetailCharge(c)}
+          actions={<>
+            <button onClick={() => setChargeForm('new')}
+              className="cta-primary inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] rounded-xl text-sm font-bold">
               <Plus className="w-4 h-4" strokeWidth={2.5} /> Agregar cobro
             </button>
-            <button
-              onClick={() => setBillUploader('electricity')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold"
-              style={{ background: 'var(--surface-2)', color: 'var(--ink-2)' }}
-            >
+            <button onClick={() => setBillUploader('electricity')}
+              className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] rounded-xl text-sm font-bold"
+              style={{ background: 'var(--surface)', color: 'var(--ink)' }}>
               <Upload className="w-4 h-4" /> Subir boleta
             </button>
             {/* Solo si la municipalidad los cobra aparte: en una propiedad
-                afecta el aseo viene dentro del giro de contribuciones y
-                generarlo acá sería duplicar un cobro que ya existe. */}
+                afecta el aseo viene dentro del giro de contribuciones. */}
             {property.aseo_billing === 'separate' && (
-              <button
-                onClick={() => setAseoForm(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold"
-                style={{ background: 'var(--surface-2)', color: 'var(--ink-2)' }}
-              >
+              <button onClick={() => setAseoForm(true)}
+                className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] rounded-xl text-sm font-bold"
+                style={{ background: 'var(--surface)', color: 'var(--ink)' }}>
                 <Sparkles className="w-4 h-4" /> Generar aseo del año
               </button>
             )}
-          </div>
-
-          <ChargeList
-            title="Tuyos"
-            charges={ownerCharges} today={today}
-            onOpen={c => setDetailCharge(c)}
-          />
-
-          {tenantCharges.length > 0 && (
-            // Dos columnas, no una lista mezclada: arriendo y cuentas de
-            // consumo son dos ritmos distintos (mensual fijo vs. boleta que
-            // llega cuando llega) y mezclados hacían difícil ver de un
-            // vistazo si faltaba generar o cargar algo de cualquiera de los
-            // dos. Cada ChargeList ya ordena por fecha internamente.
-            <div className="lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start space-y-5 lg:space-y-0">
-              <ChargeList
-                title="Arriendo"
-                subtitle="Lo que te paga el arrendatario cada mes."
-                charges={tenantCharges.filter(c => c.kind === 'rent')} today={today}
-                onOpen={c => setDetailCharge(c)}
-              />
-              <ChargeList
-                title="Luz y agua"
-                subtitle="Cuentas de consumo por contrato — no suman a tu deuda, se vigilan por la mora."
-                charges={tenantCharges.filter(c => c.kind !== 'rent')} today={today}
-                onOpen={c => setDetailCharge(c)}
-              />
-            </div>
-          )}
-        </div>
+          </>}
+        />
       )}
 
       {/* ── Modales ────────────────────────────────────────────────────── */}
@@ -734,98 +681,6 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
 // ── Lista de cobros ─────────────────────────────────────────────────────────
 
 /**
- * Lista de la pestaña Cobros — misma lógica que la billetera USD: la fila
- * entera es un botón que abre un detalle (ChargeDetailSheet); las acciones
- * (pagar, editar, eliminar) viven ahí, no como íconos apretados en la fila.
- */
-function ChargeList({ title, subtitle, charges, today, onOpen }: {
-  title: string
-  subtitle?: string
-  charges: Charge[]
-  today: string
-  onOpen: (c: Charge) => void
-}) {
-  const sorted = [...charges].sort((a, b) => b.due_date.localeCompare(a.due_date))
-
-  return (
-    <div className="card overflow-hidden">
-      <div className="px-4 pt-4 pb-3">
-        <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>{title}</h3>
-        {subtitle && (
-          <p className="text-xs mt-0.5" style={{ color: 'var(--ink-3)' }}>{subtitle}</p>
-        )}
-      </div>
-
-      {sorted.length === 0 ? (
-        <p className="px-4 pb-5 text-sm" style={{ color: 'var(--ink-3)' }}>
-          Nada registrado todavía.
-        </p>
-      ) : (
-        <div>
-          {sorted.map(c => {
-            const status = chargeStatus(c, today)
-            const style  = STATUS_STYLE[status]
-            return (
-              <button
-                key={c.id}
-                onClick={() => onOpen(c)}
-                className="w-full text-left flex items-center gap-3 px-4 py-3 hover:bg-[var(--surface-2)] transition-colors active:opacity-80"
-              >
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-semibold" style={{ color: 'var(--ink)' }}>
-                      {KIND_LABEL[c.kind] ?? c.kind}
-                    </span>
-                    <span
-                      className="text-[10px] font-bold px-1.5 py-0.5 rounded-md"
-                      style={{ background: style.bg, color: style.color }}
-                    >
-                      {style.label}
-                    </span>
-                    {c.arrears_estimated && (
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md"
-                            style={{ background: 'var(--surface-2)', color: 'var(--ink-3)' }}>
-                        recargo estimado
-                      </span>
-                    )}
-                    {c.is_estimate && (
-                      // Gold, no gris: no es un dato de relleno cualquiera —
-                      // es un aviso de "esto todavía no es la boleta real,
-                      // súbela cuando llegue" (UX5, chip de "atención pronto").
-                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md"
-                            style={{ background: 'color-mix(in srgb, var(--gold) 16%, var(--surface))', color: 'var(--gold-ink)' }}>
-                        estimado · falta subir la boleta
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs mt-0.5" style={{ color: 'var(--ink-3)' }}>
-                    Vence {fmtDate(c.due_date)}
-                    {c.external_ref && !c.is_estimate && ` · N° ${c.external_ref}`}
-                    {c.paid_date && ` · pagado ${fmtDate(c.paid_date)}`}
-                  </p>
-                  {(c.penalty > 0 || c.inflation_adj > 0) && (
-                    <p className="text-[11px] mt-0.5" style={{ color: 'var(--ink-3)' }}>
-                      Base {formatCLP(c.amount)}
-                      {c.penalty > 0 && ` + penal ${formatCLP(c.penalty)}`}
-                      {c.inflation_adj > 0 && ` + IPC ${formatCLP(c.inflation_adj)}`}
-                    </p>
-                  )}
-                </div>
-
-                <p className="text-sm font-bold whitespace-nowrap flex-shrink-0"
-                   style={{ color: c.direction === 'in' ? 'var(--mint-ink)' : 'var(--ink)' }}>
-                  {c.direction === 'in' ? '+' : ''}{formatCLP(chargeTotal(c))}
-                </p>
-              </button>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/**
  * Detalle de un cobro — se abre al tocar una fila de ChargeList, misma
  * lógica que la billetera USD: la fila no carga íconos, el tap abre esto y
  * acá viven pagar/cobrar, editar y eliminar, más el desglose completo
@@ -853,7 +708,7 @@ function ChargeDetailSheet({ onRegister, charge, today, busy, backdrop, onClose,
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [openingDoc, setOpeningDoc] = useState(false)
   const status = chargeStatus(charge, today)
-  const style  = STATUS_STYLE[status]
+  const state  = ledgerStatus(charge, today, receipt, formatCLP)
   const isPaid = status === 'paid'
   const isIncome = charge.direction === 'in'
 
@@ -875,15 +730,7 @@ function ChargeDetailSheet({ onRegister, charge, today, busy, backdrop, onClose,
 
   return (
     <Modal title={KIND_LABEL[charge.kind] ?? charge.kind} backdrop={backdrop} onCancel={onClose}>
-      <div className="flex items-center gap-2 mb-4">
-        <span
-          className="text-[10px] font-bold px-1.5 py-0.5 rounded-md"
-          style={{ background: style.bg, color: style.color }}
-        >
-          {style.label}
-        </span>
-        <span className="text-xs" style={{ color: 'var(--ink-3)' }}>Vence {fmtDate(charge.due_date)}</span>
-      </div>
+      <p className="text-sm font-semibold mb-4" style={{ color: TONE_COLOR[state.tone] }}>{state.text}</p>
 
       {charge.is_estimate && (
         <div className="rounded-2xl p-3 mb-4 flex items-start gap-2"
@@ -901,7 +748,8 @@ function ChargeDetailSheet({ onRegister, charge, today, busy, backdrop, onClose,
         {charge.inflation_adj > 0 && <Fact label="Reajuste IPC" value={formatCLP(charge.inflation_adj)} />}
         <Fact label="Total" value={`${isIncome ? '+' : ''}${formatCLP(chargeTotal(charge))}`} bold
               color={isIncome ? 'var(--mint-ink)' : undefined} />
-        {charge.external_ref && <Fact label="N° de giro o boleta" value={charge.external_ref} />}
+        {publicRef(charge.external_ref) && <Fact label="N° de giro o boleta" value={charge.external_ref!} />}
+        <Fact label="Vence" value={fmtDate(charge.due_date)} />
         {/* "responsible" dice de quién es la carga financiera (para saber si
             suma a tu deuda), no quién hace materialmente el pago — para un
             cobro de ingreso (arriendo) eso es siempre el arrendatario, sin
@@ -1090,13 +938,8 @@ function LeaseCard({ lease, ipcSeries, today, busy, pendingAdjustment, pastAdjus
   const noticeSoon = noticeDays !== null && noticeDays <= 30 && noticeDays >= 0
 
   return (
-    <div className="card p-4">
-      <div className="flex items-start justify-between gap-3 mb-3">
-        <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>El contrato</h3>
-        <button onClick={onEdit} className="text-xs font-semibold flex-shrink-0" style={{ color: 'var(--primary)' }}>
-          Editar
-        </button>
-      </div>
+    <div className="card p-5">
+      <CardHead title="El contrato" onEdit={onEdit} />
 
       {/* El arrendatario con su avatar: es la persona, no un dato más de la
           lista de abajo. Bajarlo a una fila `dl` lo igualaba a "Multa por
@@ -1114,15 +957,23 @@ function LeaseCard({ lease, ipcSeries, today, busy, pendingAdjustment, pastAdjus
         </div>
       </div>
 
-      <dl className="space-y-1.5 text-sm">
-        <Row label="Arriendo" value={`${formatCLP(lease.rent_amount)} · día ${lease.rent_due_day}`} />
+      <p className="font-display text-4xl font-extrabold leading-none tabular-nums" style={{ color: 'var(--ink)' }}>
+        {formatCLP(lease.rent_amount)}
+      </p>
+      <p className="text-sm mt-1 mb-4" style={{ color: 'var(--ink-2)' }}>al mes, se paga el día {lease.rent_due_day}</p>
+
+      <dl className="space-y-2 text-sm">
         {lease.late_fee_per_day && (
           <Row label="Multa por atraso" value={`${formatCLP(lease.late_fee_per_day)} por día`} />
         )}
         {nextAdj && (
           <Row label="Próximo reajuste" value={`${fmtDate(nextAdj)}${
-            lease.adjustment_months ? ` · cada ${lease.adjustment_months} meses, automático` : ''}`} />
+            lease.adjustment_months ? ` · cada ${lease.adjustment_months} meses` : ''}`} />
         )}
+        {lease.end_date && <Row label="Termina" value={fmtDate(lease.end_date)} />}
+        {!!lease.deposit_amount && <Row label="Garantía" value={formatCLP(lease.deposit_amount)} />}
+        {lease.tenant_email && <Row label="Correo" value={lease.tenant_email} copy />}
+        {lease.tenant_phone && <Row label="Teléfono" value={lease.tenant_phone} copy />}
       </dl>
 
       {/* Se acerca el reajuste y aún no se calcula — gold, accionable pero no urgente (UX5) */}
@@ -1231,13 +1082,8 @@ function MortgageCard({ property, charges, onEdit }: {
     : null
 
   return (
-    <div className="card p-4">
-      <div className="flex items-start justify-between gap-3 mb-3">
-        <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>El crédito</h3>
-        <button onClick={onEdit} className="text-xs font-semibold flex-shrink-0" style={{ color: 'var(--primary)' }}>
-          Editar
-        </button>
-      </div>
+    <div className="card p-5">
+      <CardHead title="El crédito" onEdit={onEdit} />
 
       {pct !== null && (
         <div className="mb-3">
@@ -1278,18 +1124,13 @@ function PropertyCard({ property, onEdit, onAddMortgage, onAddUtilities }: {
   const missingDiv = !property.mortgage_amount
   const missingUtils = !property.electricity_client_id && !property.water_client_id
   return (
-    <div className="card p-4">
-      <div className="flex items-start justify-between gap-3 mb-3">
-        <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>La propiedad</h3>
-        <button onClick={onEdit} className="text-xs font-semibold" style={{ color: 'var(--primary)' }}>
-          Editar
-        </button>
-      </div>
+    <div className="card p-5">
+      <CardHead title="La propiedad" onEdit={onEdit} />
       {/* Tipo, dirección, región y comuna ya no van acá: viven en el H1 y su
           bajada. Esta tarjeta quedó con lo administrativo — lo que necesitas
           tener a mano para pagar algo o llamar a una empresa. */}
-      <dl className="space-y-1.5 text-sm">
-        {property.rol_sii && <Row label="ROL" value={property.rol_sii} />}
+      <dl className="space-y-2 text-sm">
+        {property.rol_sii && <Row label="ROL" value={property.rol_sii} copy />}
         {property.contribuciones_status && (
           <Row label="Contribuciones"
                value={property.contribuciones_status === 'afecto' ? 'Afecta' : 'Exenta'} />
@@ -1308,10 +1149,10 @@ function PropertyCard({ property, onEdit, onAddMortgage, onAddUtilities }: {
           <Row label="Se carga a" value={property.mortgage_account_label} />
         )}
         {property.electricity_client_id && (
-          <Row label={sug?.electricity.name ?? 'Luz'} value={property.electricity_client_id} />
+          <Row label={sug?.electricity.name ?? 'Luz'} value={property.electricity_client_id} copy />
         )}
         {property.water_client_id && (
-          <Row label={sug?.water.name ?? 'Agua'} value={property.water_client_id} />
+          <Row label={sug?.water.name ?? 'Agua'} value={property.water_client_id} copy />
         )}
       </dl>
 
@@ -1320,13 +1161,13 @@ function PropertyCard({ property, onEdit, onAddMortgage, onAddUtilities }: {
           abrir el formulario completo. */}
       <div className="mt-3 pt-3 border-t flex flex-wrap gap-2" style={{ borderColor: 'var(--border)' }}>
         <button onClick={onAddMortgage}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border"
+          className="flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl text-xs font-semibold border"
           style={{ color: 'var(--ink-2)', borderColor: 'var(--border)', background: 'var(--surface-2)' }}>
           {missingDiv ? <Plus className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
           {missingDiv ? 'Agregar dividendo' : 'Dividendo'}
         </button>
         <button onClick={onAddUtilities}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border"
+          className="flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl text-xs font-semibold border"
           style={{ color: 'var(--ink-2)', borderColor: 'var(--border)', background: 'var(--surface-2)' }}>
           {missingUtils ? <Plus className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
           {missingUtils ? 'Agregar cuentas de servicios' : 'Cuentas de servicios'}
@@ -1336,11 +1177,25 @@ function PropertyCard({ property, onEdit, onAddMortgage, onAddUtilities }: {
   )
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function CardHead({ title, onEdit }: { title: string; onEdit: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3 mb-3">
+      <h3 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>{title}</h3>
+      <button onClick={onEdit} className="min-h-[44px] -my-3 px-2 -mr-2 text-sm font-bold flex-shrink-0"
+        style={{ color: 'var(--primary-text)' }} aria-label={`Editar ${title.toLowerCase()}`}>
+        Editar
+      </button>
+    </div>
+  )
+}
+
+function Row({ label, value, copy }: { label: string; value: string; copy?: boolean }) {
   return (
     <div className="flex justify-between gap-3">
-      <dt style={{ color: 'var(--ink-3)' }}>{label}</dt>
-      <dd className="font-semibold text-right" style={{ color: 'var(--ink)' }}>{value}</dd>
+      <dt style={{ color: 'var(--ink-2)' }}>{label}</dt>
+      <dd className="font-semibold text-right min-w-0 break-words" style={{ color: 'var(--ink)' }}>
+        {copy ? <CopyValue value={value} label={label} /> : value}
+      </dd>
     </div>
   )
 }
