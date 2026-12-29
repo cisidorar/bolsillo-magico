@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { utilityDueDatesToGenerate, utilityReminderRef, type UtilityKind } from '@/lib/property-charges'
-import { rentPeriodsToGenerate, rentRef, rentDueDate, mortgageRef, type LeaseLike } from '@/lib/lease'
+import { rentPeriodsToGenerate, rentRef, rentDueDate, mortgageRef, upcomingRentPeriod, type LeaseLike } from '@/lib/lease'
 
 // ── Creación de los cobros del mes de una propiedad ─────────────────────────
 //
@@ -37,20 +37,27 @@ export async function generateLeaseChargesCore(
   const rows: Record<string, unknown>[] = []
   const created: string[] = []
 
+  const addRent = (year: number, month: number) => {
+    const ref = rentRef(year, month)
+    if (taken.has(ref)) return
+    rows.push({
+      user_id: userId, property_id: propertyId,
+      kind: 'rent', direction: 'in',
+      due_date: rentDueDate(lease as LeaseLike, year, month),
+      amount: lease.rent_amount,
+      // Lo paga el arrendatario; no cambia la deuda (eso lo decide 'direction').
+      responsible: 'tenant', external_ref: ref,
+      period_year: year, period_month: month,
+    })
+    created.push(ref)
+  }
+
+  // A fin de mes, el arriendo siguiente: se suele pagar antes del día 1.
+  const upcoming = upcomingRentPeriod(lease as LeaseLike, today)
+  if (upcoming) addRent(upcoming.year, upcoming.month)
+
   for (const { year, month } of rentPeriodsToGenerate(lease as LeaseLike, today)) {
-    const rRef = rentRef(year, month)
-    if (!taken.has(rRef)) {
-      rows.push({
-        user_id: userId, property_id: propertyId,
-        kind: 'rent', direction: 'in',
-        due_date: rentDueDate(lease as LeaseLike, year, month),
-        amount: lease.rent_amount,
-        // Lo paga el arrendatario; no cambia la deuda (eso lo decide 'direction').
-        responsible: 'tenant', external_ref: rRef,
-        period_year: year, period_month: month,
-      })
-      created.push(rRef)
-    }
+    addRent(year, month)
 
     // El dividendo solo se genera si la propiedad tiene monto y día cargados.
     const mRef = mortgageRef(year, month)

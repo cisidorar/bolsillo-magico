@@ -26,7 +26,7 @@ import {
 } from '@/app/actions/property'
 import type { ParsedAseoReceipt } from '@/lib/aseo-receipt-parser'
 import {
-  nextAdjustmentDate, noticeDeadline, type LeaseLike,
+  addMonths, nextAdjustmentDate, noticeDeadline, type LeaseLike,
 } from '@/lib/lease'
 import { computeRentAdjustment, adjustmentWindow, monthStart } from '@/lib/rent-adjustment'
 import type { IpcObservation } from '@/lib/cl-indicators'
@@ -35,6 +35,9 @@ import PropertyEstado from '@/components/PropertyEstado'
 import RentNoticeDoc, { type RentNotice } from '@/components/property/RentNoticeDoc'
 import { suggestUtilities } from '@/lib/cl-utilities'
 import ReceiptList from '@/components/property/ReceiptList'
+import TenantMailCard from '@/components/property/TenantMailCard'
+import { UploadForm, post, type UploadApi } from '@/components/property/ReceiptUpload'
+import { allTenantItems } from '@/lib/tenant-portal'
 import TenantLinkCard from '@/components/property/TenantLinkCard'
 import { summariesByCharge, type ReceiptLike, type ReceiptSummary } from '@/lib/receipts'
 import { getReceiptUrl, confirmRentReceipts, rejectReceipt } from '@/app/actions/property-receipts'
@@ -260,6 +263,9 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
   const [billUploader, setBillUploader] = useState<UtilityKind | null>(null)
   const [divForm, setDivForm]     = useState(false)
   const [utilsForm, setUtilsForm] = useState(false)
+  // Registrar comprobantes que llegaron por WhatsApp o correo: reemplaza a Estado
+  // mientras se suben. `id` null = varios, sin partir de una cuenta.
+  const [register, setRegister] = useState<{ id: string | null } | null>(null)
   const [payFor, setPayFor]       = useState<Charge | null>(null)
   // Marcar-todo-pagado de "Vencidas": abre un modal en vez de marcar directo,
   // para poder adjuntar los comprobantes (se emparejan solos por N° de giro).
@@ -280,6 +286,37 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
     const notIssued = new Set(notIssuedIds)
     return summariesByCharge(charges.map(c => ({ ...c, not_issued: notIssued.has(c.id) })), receipts)
   }, [charges, receipts, notIssuedIds])
+
+  // Consumos anteriores por servicio, más reciente primero — alimentan la
+  // detección de saltos del uploader. Se leen de las notas del cobro porque
+  // el consumo no es un campo de property_charges: es dato de la boleta, no
+  // de la obligación.
+  const priorConsumption = useMemo(() => {
+    const pick = (k: string) => charges
+      .filter(c => c.kind === k && c.notes)
+      .map(c => Number(c.notes!.match(/consumo[:\s]*(\d+)/i)?.[1] ?? 0))
+      .filter(n => n > 0)
+      .slice(0, 6)
+    return { electricity: pick('electricity'), water: pick('water') }
+  }, [charges])
+
+  // El arriendo siguiente se crea el día 25: ese mes ya se puede mirar.
+  const monthKeys = useMemo(() => {
+    const keys = recentMonthKeys(today, 6)
+    const next = addMonths(monthOf(today) + '-01', 1).slice(0, 7)
+    return charges.some(c => c.kind === 'rent' && monthOf(c.due_date) === next) ? [...keys, next] : keys
+  }, [charges, today])
+  // Lo que se puede registrar: los mismos cobros que ve el arrendatario, pero de
+  // los seis meses que muestra Estado.
+  const registerItems = useMemo(
+    () => allTenantItems(charges.map(c => ({ ...c, not_issued: notIssuedIds.includes(c.id) })), receipts, today, monthKeys[0])
+      .filter(i => i.month <= monthKeys[monthKeys.length - 1] && i.state !== 'confirmado'),
+    [charges, receipts, notIssuedIds, today, monthKeys],
+  )
+  const uploadApi = useMemo<UploadApi>(() => ({
+    classify: form => post('/api/propiedad/comprobantes/classify', form),
+    upload:   form => { form.set('propertyId', property?.id ?? ''); return post('/api/propiedad/comprobantes/upload', form) },
+  }), [property?.id])
 
   // "Que se generen solas" (pedido de Cas, sep 2026): al abrir la propiedad,
   // se completa sola el recordatorio de la próxima cuenta de luz/agua si ya
@@ -402,26 +439,11 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
   const ownerCharges  = charges.filter(c => c.responsible === 'owner')
   const tenantCharges = charges.filter(c => c.responsible === 'tenant')
 
-  // Consumos anteriores por servicio, más reciente primero — alimentan la
-  // detección de saltos del uploader. Se leen de las notas del cobro porque
-  // el consumo no es un campo de property_charges: es dato de la boleta, no
-  // de la obligación.
-  const priorConsumption = useMemo(() => {
-    const pick = (k: string) => charges
-      .filter(c => c.kind === k && c.notes)
-      .map(c => Number(c.notes!.match(/consumo[:\s]*(\d+)/i)?.[1] ?? 0))
-      .filter(n => n > 0)
-      .slice(0, 6)
-    return { electricity: pick('electricity'), water: pick('water') }
-  }, [charges])
-
   // ── Derivados de la lista unificada por mes (sep 2026, mockup de Cas) ────
   // "itera y aplica a toggle estado": reemplaza la banda de 4 stats + las
   // cuatro tarjetas separadas (Vencidas/Cobros pendientes/Cuentas del
   // mes/Del arrendatario) por un navegador de meses + una sola lista por mes.
   // Arriendo mensual y dividendo ya viven en la pestaña Información, así que
-
-  const monthKeys = useMemo(() => recentMonthKeys(today, 6), [today])
 
   return (
     <>
@@ -439,7 +461,16 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
         </div>
       )}
 
-      {view === 'estado' ? (
+      {view === 'estado' && register ? (
+        <UploadForm
+          key={register.id ?? 'varios'} today={today} api={uploadApi} initial={[]}
+          first={registerItems.find(i => i.id === register.id) ?? null}
+          items={registerItems.filter(i => i.id === register.id || i.month >= addMonths(selectedMonth + '-01', -1).slice(0, 7))}
+          copy={{ title: 'Registra los comprobantes', hint: 'Los que te mandaron por WhatsApp o correo. Elígelos juntos: los marcamos al leerlos.', submit: 'Registrar' }}
+          onBack={() => setRegister(null)}
+          onSent={async (_, complete) => { router.refresh(); if (complete) setRegister(null) }}
+        />
+      ) : view === 'estado' ? (
         <PropertyEstado
           charges={charges} today={today} monthKeys={monthKeys}
           selectedMonth={selectedMonth} onSelectMonth={setSelectedMonth}
@@ -449,6 +480,13 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
           onConfirmReceipts={id => { void run(() => confirmRentReceipts(id)) }}
           cobrosHref={`/propiedad?prop=${property.id}&view=cobros`}
           onUploadBill={kind => setBillUploader(kind ?? 'electricity')}
+          onRegister={c => setRegister({ id: c?.id ?? null })}
+          side={lease && (
+            <TenantMailCard propertyId={property.id} tenantName={lease.tenant_name.trim().split(/\s+/)[0]}
+              lacking={charges.some(c => c.responsible === 'tenant' && monthOf(c.due_date) === monthOf(today)
+                && !c.paid_date && !receiptSummaries[c.id]?.active.length)}
+              infoHref={`/propiedad?prop=${property.id}&view=info`} />
+          )}
           onBulkPay={cs => setBulkPayFor(cs)}
           onConfirm={id => { void run(() => confirmCharge(id)) }}
           receipts={receiptSummaries}
@@ -674,6 +712,8 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
             if (await run(() => confirmRentReceipts(detailCharge.id))) setDetailCharge(null)
           }}
           onEdit={() => { setChargeForm(detailCharge); setDetailCharge(null) }}
+          onRegister={view === 'estado' && registerItems.some(i => i.id === detailCharge.id)
+            ? () => { setRegister({ id: detailCharge.id }); setDetailCharge(null) } : undefined}
           onPay={() => { setPayFor(detailCharge); setDetailCharge(null) }}
           onUploadBill={() => {
             setBillUploader(detailCharge.kind as UtilityKind)
@@ -791,7 +831,9 @@ function ChargeList({ title, subtitle, charges, today, onOpen }: {
  * acá viven pagar/cobrar, editar y eliminar, más el desglose completo
  * (base, interés penal, IPC, N° de giro) que en la fila compacta no cabía.
  */
-function ChargeDetailSheet({ charge, today, busy, backdrop, onClose, onEdit, onPay, onUnpay, onDelete, onUploadBill, receipt, error, onReject, onConfirmReceipts }: {
+function ChargeDetailSheet({ onRegister, charge, today, busy, backdrop, onClose, onEdit, onPay, onUnpay, onDelete, onUploadBill, receipt, error, onReject, onConfirmReceipts }: {
+  /** Agregar un comprobante que llegó por fuera. */
+  onRegister?: () => void
   receipt?: ReceiptSummary
   error: string | null
   onReject: (receiptId: string, reason: string) => Promise<boolean>
@@ -892,6 +934,13 @@ function ChargeDetailSheet({ charge, today, busy, backdrop, onClose, onEdit, onP
             onView={openReceipt} onReject={onReject} onConfirm={onConfirmReceipts}
           />
         </>
+      )}
+
+      {onRegister && (
+        <button onClick={onRegister} className="w-full min-h-[44px] mb-4 rounded-2xl text-sm font-bold"
+          style={{ background: 'var(--primary-soft)', color: 'var(--primary-text)' }}>
+          {receipt?.active.length ? 'Agregar otro comprobante' : 'Registrar comprobante'}
+        </button>
       )}
 
       {charge.document_path && (

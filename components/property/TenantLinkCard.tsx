@@ -37,7 +37,7 @@ export default function TenantLinkCard({ propertyId }: { propertyId: string }) {
       </div>
       <p className="text-xs mt-1" style={{ color: 'var(--ink-3)' }}>
         {link.status === 'no_lease' ? 'Registra el contrato para activarlo.'
-          : link.status === 'off' ? 'Con él sube sus comprobantes, sin crear cuenta. Todavía no se envía ningún correo.'
+          : link.status === 'off' ? 'Con él sube sus comprobantes, sin crear cuenta. Los correos se activan aparte, en Estado.'
           : 'Quien tenga este enlace puede ver las cuentas y enviar comprobantes. Compártelo solo con quien arrienda.'}
       </p>
 

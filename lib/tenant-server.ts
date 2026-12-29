@@ -3,7 +3,7 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { linkSecret, readToken } from './tenant-link'
-import { tenantItems, type PortalCharge, type TenantItem } from './tenant-portal'
+import { allTenantItems, visibleItems, type PortalCharge, type TenantItem } from './tenant-portal'
 import type { ReceiptLike } from './receipts'
 import { getNowChile } from './utils'
 
@@ -14,6 +14,10 @@ export interface TenantSession {
   propertyId: string
   today:      string
   items:      TenantItem[]
+  /** También los meses anteriores ya completos. */
+  all:        TenantItem[]
+  /** null = la dueña no ha activado los correos. */
+  emails:     { remindersOff: boolean } | null
 }
 
 /** 'invalid' = clave mala, anulada o contrato terminado (no se distinguen). */
@@ -27,7 +31,7 @@ export async function openTenantSession(token: unknown): Promise<TenantSession |
   const db = createClient(url, key, { auth: { persistSession: false } })
 
   const { data: link, error } = await db.from('property_tenant_links')
-    .select('user_id, property_id, lease_id, created_at, revoked_at').eq('id', linkId).maybeSingle()
+    .select('*').eq('id', linkId).maybeSingle()
   if (error) return 'unavailable'
   if (!link || link.revoked_at) return 'invalid'
   const { data: lease } = await db.from('lease_contracts')
@@ -46,9 +50,11 @@ export async function openTenantSession(token: unknown): Promise<TenantSession |
 
   const { dateStr: today } = getNowChile()
   const rows = (charges.data ?? []).map(c => ({ ...c, not_issued: !!c.not_issued_at })) as PortalCharge[]
+  const all = allTenantItems(rows, (receipts.data ?? []) as ReceiptLike[], today, link.created_at)
   return {
     db, linkId, userId: link.user_id, propertyId: link.property_id, today,
-    items: tenantItems(rows, (receipts.data ?? []) as ReceiptLike[], today, link.created_at),
+    items: visibleItems(all, today), all,
+    emails: link.emails_enabled_at ? { remindersOff: !!link.reminders_off_at } : null,
   }
 }
 

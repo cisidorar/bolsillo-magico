@@ -150,6 +150,22 @@ export function rentPeriodsToGenerate(c: LeaseLike, today: string): { year: numb
   return out
 }
 
+/** Desde este día se puede pagar y registrar el arriendo del mes siguiente. */
+export const NEXT_RENT_FROM_DAY = 25
+
+/**
+ * El arriendo del mes siguiente, si ya se puede crear: desde el día 25 y solo
+ * cuando la renta no cambia ese mes (con un reajuste pendiente nacería mal).
+ */
+export function upcomingRentPeriod(c: LeaseLike, today: string): { year: number; month: number } | null {
+  if (Number(today.slice(8, 10)) < NEXT_RENT_FROM_DAY) return null
+  const next = addMonths(today.slice(0, 7) + '-01', 1).slice(0, 7)
+  if (next < c.start_date.slice(0, 7) || (c.end_date && next > c.end_date.slice(0, 7))) return null
+  const adjustment = nextAdjustmentDate(c)
+  if (adjustment && adjustment.slice(0, 7) <= next) return null
+  return { year: Number(next.slice(0, 4)), month: Number(next.slice(5, 7)) }
+}
+
 /** Ref idempotente de un arriendo mensual: 'rent-2026-09'. */
 export function rentRef(year: number, month: number): string {
   return `rent-${year}-${String(month).padStart(2, '0')}`

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { generateLeaseChargesCore, generateUtilityRemindersCore } from '@/lib/property-generate'
+import { mailReady, sendDaily } from '@/lib/tenant-mail-server'
 import { getNowChile } from '@/lib/utils'
 
 // ── Cron diario: crea los cobros del mes de cada propiedad ──────────────────
@@ -37,5 +38,9 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.json({ today, leases: leases?.length ?? 0, created, errors }, { status: errors.length ? 500 : 200 })
+  // Con los cobros ya creados, los correos del día (solo enlaces que los activaron).
+  const mail = mailReady() ? await sendDaily(supabase) : null
+  if (mail) errors.push(...mail.errors)
+
+  return NextResponse.json({ today, leases: leases?.length ?? 0, created, mailed: mail?.sent ?? null, errors }, { status: errors.length ? 500 : 200 })
 }

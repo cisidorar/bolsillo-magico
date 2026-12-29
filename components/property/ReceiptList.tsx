@@ -88,7 +88,7 @@ export default function ReceiptList({ summary, busy, canConfirm, onView, onRejec
             <form className="mt-2 space-y-2"
               onSubmit={async e => { e.preventDefault(); if (await onReject(r.id, reason)) setRejecting(null) }}>
               <label className="block text-xs" style={{ color: 'var(--ink-3)' }} htmlFor={`why-${r.id}`}>
-                Qué está mal. Lo verá en su página; todavía no se le avisa por correo.
+                Qué está mal. Lo verá en su página y, si recibe correos, también por ahí.
               </label>
               <textarea id={`why-${r.id}`} value={reason} onChange={e => setReason(e.target.value)}
                 maxLength={REJECT_REASON_MAX} rows={2} required

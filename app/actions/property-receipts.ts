@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { markChargePaid, unmarkChargePaid } from '@/app/actions/property'
 import { REJECT_REASON_MAX } from '@/lib/receipts'
+import { adminClient, linkById, mailReady, openMailbox, sendAgain } from '@/lib/tenant-mail-server'
 
 // Acciones de la dueña sobre los comprobantes (etapa 2). Todo filtra por
 // user_id además de RLS.
@@ -71,9 +72,11 @@ export async function rejectReceipt(receiptId: string, reason: string): Promise<
   const { data: rejected, error } = await supabase.from('property_receipts')
     .update({ rejected_at: new Date().toISOString(), reject_reason: text })
     .eq('id', receiptId).eq('user_id', user.id).is('rejected_at', null)
-    .select('charge_id').maybeSingle()
+    .select('charge_id, property_id').maybeSingle()
   if (error) return { ok: false, error: error.message }
   if (!rejected) return { ok: false, error: 'Ese comprobante ya no está vigente' }
+
+  await mailRejection(rejected.property_id, user.id, receiptId)
 
   // Si el cobro estaba marcado pagado, se ajusta a lo que queda vigente.
   const [{ data: charge }, { data: left }] = await Promise.all([
@@ -94,4 +97,17 @@ export async function rejectReceipt(receiptId: string, reason: string): Promise<
 
   revalidatePath('/propiedad')
   return { ok: true }
+}
+
+/** Avisa al arrendatario por correo. Si no sale, el rechazo queda igual y lo ve en su página. */
+async function mailRejection(propertyId: string, userId: string, receiptId: string) {
+  const db = mailReady() ? adminClient() : null
+  if (!db) return
+  try {
+    const { data } = await db.from('property_tenant_links').select('id')
+      .eq('property_id', propertyId).eq('user_id', userId).is('revoked_at', null).maybeSingle()
+    const link = data && await linkById(db, data.id)
+    const box = link && await openMailbox(db, link)
+    if (box) await sendAgain(db, box, receiptId)
+  } catch (e) { console.error('[tenant-mail] rechazo', (e as Error).message) }
 }

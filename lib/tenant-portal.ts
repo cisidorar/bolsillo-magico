@@ -3,6 +3,7 @@
 // nombre, la multa, las notas ni los archivos ya enviados.
 
 import { receiptSummary, type ReceiptLike, type ReceiptState } from './receipts'
+import { addMonths, NEXT_RENT_FROM_DAY } from './lease'
 import { chargeTotal, KIND_LABEL, type ChargeLike } from './property-charges'
 
 export type PortalCharge = ChargeLike & {
@@ -29,31 +30,58 @@ export interface TenantItem {
 
 const BILL_KINDS = ['electricity', 'water', 'gastos_comunes', 'gas']
 
-/**
- * Cobros desde el mes en que se activó el enlace hasta el mes en curso. De meses
- * anteriores solo quedan los que siguen pendientes.
- */
-export function tenantItems(
+export const isSent = (s: ReceiptState) => s === 'recibido' || s === 'confirmado' || s === 'por_confirmar'
+
+/** Todos los cobros que le tocan desde que se activó el enlace, de cualquier mes. */
+export function allTenantItems(
   charges: PortalCharge[], receipts: ReceiptLike[], today: string, linkCreated: string,
 ): TenantItem[] {
-  const month = today.slice(0, 7)
   const from = linkCreated.slice(0, 7)
   return charges
     .filter(c => c.kind === 'rent' || (c.responsible === 'tenant' && BILL_KINDS.includes(c.kind)))
     .map(c => {
       const s = receiptSummary(c, receipts.filter(r => r.charge_id === c.id))
-      const done = s.state === 'recibido' || s.state === 'confirmado' || s.state === 'por_confirmar'
       return {
         id: c.id, kind: c.kind, label: KIND_LABEL[c.kind] ?? c.kind,
         month: c.due_date.slice(0, 7), dueDate: c.due_date,
         amount: c.kind !== 'rent' && c.is_estimate ? null : chargeTotal({ ...c, penalty: 0 }),
-        state: s.state, overdue: !done && c.due_date < today,
+        state: s.state, overdue: !isSent(s.state) && c.due_date < today,
         missing: s.missing, reason: s.reason,
       }
     })
-    .filter(i => i.month >= from && i.month <= month)
-    .filter(i => i.month === month || (i.state !== 'recibido' && i.state !== 'confirmado' && i.state !== 'por_confirmar'))
+    .filter(i => i.month >= from)
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+}
+
+/**
+ * Lo que tiene por delante: el mes en curso, lo pendiente de meses anteriores y,
+ * desde el día 25, el arriendo del mes siguiente.
+ */
+export function tenantItems(
+  charges: PortalCharge[], receipts: ReceiptLike[], today: string, linkCreated: string,
+): TenantItem[] {
+  return visibleItems(allTenantItems(charges, receipts, today, linkCreated), today)
+}
+
+export function visibleItems(all: TenantItem[], today: string): TenantItem[] {
+  const month = today.slice(0, 7)
+  const next = Number(today.slice(8, 10)) >= NEXT_RENT_FROM_DAY ? addMonths(month + '-01', 1).slice(0, 7) : null
+  return all.filter(i => i.month === month
+    || (i.month < month && !isSent(i.state))
+    || (i.month === next && i.kind === 'rent'))
+}
+
+export interface TenantMonth { month: string; sent: number; total: number }
+
+/** Meses anteriores, del más nuevo al más viejo: cuántos comprobantes llegaron. */
+export function tenantHistory(all: TenantItem[], today: string): TenantMonth[] {
+  const months = new Map<string, TenantMonth>()
+  for (const i of all) {
+    if (i.month >= today.slice(0, 7)) continue
+    const m = months.get(i.month) ?? { month: i.month, sent: 0, total: 0 }
+    months.set(i.month, { ...m, total: m.total + 1, sent: m.sent + (isSent(i.state) ? 1 : 0) })
+  }
+  return Array.from(months.values()).sort((a, b) => b.month.localeCompare(a.month)).slice(0, 12)
 }
 
 export interface UploadEntry { chargeId: string; amount: number }

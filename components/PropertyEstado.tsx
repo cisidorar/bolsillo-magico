@@ -2,7 +2,7 @@
 
 import { useMemo, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ChevronLeft, ChevronRight, Upload, Info, AlertTriangle, ReceiptText } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Paperclip, Upload, Info, AlertTriangle, ReceiptText } from 'lucide-react'
 import { formatCLP } from '@/lib/utils'
 import { chargeTotal, chargeOutstanding, KIND_LABEL, type UtilityKind } from '@/lib/property-charges'
 import {
@@ -44,7 +44,7 @@ function tenantNote(c: Charge, receipt: ReceiptSummary | undefined, today: strin
 
 export default function PropertyEstado({
   charges, today, monthKeys, selectedMonth, onSelectMonth, busy, unconfirmed,
-  onOpen, onPay, onUploadBill, onBulkPay, onConfirm, onConfirmReceipts, cobrosHref, notice, receipts = {},
+  onOpen, onPay, onUploadBill, onRegister, onBulkPay, onConfirm, onConfirmReceipts, cobrosHref, notice, side, receipts = {},
 }: {
   charges: Charge[]
   today: string
@@ -57,6 +57,8 @@ export default function PropertyEstado({
   onPay: (c: Charge) => void
   /** null = abrir el uploader sin servicio preseleccionado */
   onUploadBill: (kind: UtilityKind | null) => void
+  /** Registrar comprobantes que llegaron por fuera; null = sin cuenta preseleccionada. */
+  onRegister: (c: Charge | null) => void
   onBulkPay: (cs: Charge[]) => void
   onConfirm: (id: string) => void
   /** "Sí, llegó": da por bueno el arriendo según sus comprobantes. */
@@ -64,6 +66,8 @@ export default function PropertyEstado({
   cobrosHref: string
   /** Un reajuste que aún no se aplica; los ya aplicados viven en Información. */
   notice?: ReactNode
+  /** Tarjeta al lado del resumen: los avisos al arrendatario. */
+  side?: ReactNode
   /** Estado de los comprobantes por cobro. */
   receipts?: Record<string, ReceiptSummary>
 }) {
@@ -101,7 +105,7 @@ export default function PropertyEstado({
   ]
 
   const trends = TREND_KINDS
-    .map(kind => ({ kind, points: billTrend(charges, kind, monthKeys) }))
+    .map(kind => ({ kind, points: billTrend(charges, kind, monthKeys.filter(m => m <= today.slice(0, 7))) }))
     .filter(t => t.points.filter(p => p.amount !== null).length >= 2)
 
   return (
@@ -115,33 +119,34 @@ export default function PropertyEstado({
         </div>
       )}
 
-      {present.length > 0 && (
-        <section className="hero-gradient rounded-3xl text-white px-5 py-5 lg:px-8 lg:py-7" aria-label={`Resumen de ${mName}`}>
-          <div className="flex items-start justify-between gap-4">
-            <div>
+      {(present.length > 0 || side) && (
+        <div className={side && present.length > 0 ? 'space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6' : ''}>
+          {present.length > 0 && (
+            <section className="hero-gradient rounded-3xl text-white px-5 py-5 lg:px-8 lg:py-7" aria-label={`Resumen de ${mName}`}>
               <p className="text-sm font-medium">Arriendo de {mName}</p>
-              <p className="font-display text-4xl lg:text-6xl font-extrabold leading-tight tabular-nums whitespace-nowrap">
+              <p className="font-display text-[2.75rem] lg:text-6xl font-extrabold leading-tight tabular-nums whitespace-nowrap">
                 {rentCharge ? formatCLP(chargeTotal(rentCharge)) : 'Sin cobro'}
               </p>
-              <p className="text-sm">{rentState}</p>
-            </div>
-            <div className="text-right">
-              <p className="text-sm font-medium">Cuentas listas</p>
-              <p className="font-display text-xl lg:text-2xl font-extrabold tabular-nums whitespace-nowrap">{ready.length} de {present.length}</p>
-            </div>
-          </div>
-          <div className="h-2 rounded-full overflow-hidden mt-4 mb-2" style={{ background: 'rgba(255,255,255,0.22)' }} aria-hidden>
-            <div className="h-full rounded-full rc-grow" style={{ width: `${(ready.length / present.length) * 100}%`, background: 'var(--gold-on-brand)' }} />
-          </div>
-          <p className="text-xs">{lacking.length === 0 ? 'No falta ningún comprobante' : `Falta el comprobante de ${joinEs(lacking)}`}</p>
-        </section>
+              <p className="text-base">{rentState}</p>
+              <div className="flex gap-1.5 mt-5" aria-hidden>
+                {present.map((t, i) => (
+                  <span key={t.kind} className="h-2 flex-1 rounded-full" style={{ background: i < ready.length ? 'var(--gold-on-brand)' : 'rgba(255,255,255,0.24)' }} />
+                ))}
+              </div>
+              <p className="text-sm mt-2">
+                {ready.length} de {present.length} comprobantes{lacking.length > 0 ? `. Falta ${joinEs(lacking)}` : ''}
+              </p>
+            </section>
+          )}
+          {side}
+        </div>
       )}
 
       {notice}
 
       <section aria-label={`Cuentas de ${mName}`}>
-        <div className="flex items-center justify-between gap-3 mb-2">
-          <div className="flex items-center gap-1">
+        <div className="flex items-center justify-between gap-x-3 flex-wrap mb-2">
+          <div className="flex items-center gap-1 -ml-3">
             <button onClick={() => onSelectMonth(monthKeys[idx - 1])} disabled={idx <= 0} aria-label="Mes anterior"
               className="w-11 h-11 rounded-xl flex items-center justify-center disabled:opacity-30" style={{ color: INK }}>
               <ChevronLeft className="w-4 h-4" />
@@ -152,10 +157,18 @@ export default function PropertyEstado({
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
-          <button onClick={() => onUploadBill(null)} className="min-h-[44px] inline-flex items-center gap-1.5 text-sm font-bold whitespace-nowrap"
-            style={{ color: 'var(--primary-text)' }}>
-            <Upload className="w-4 h-4" strokeWidth={2.5} /> Subir boleta
-          </button>
+          <div className="flex items-center gap-4">
+            <button onClick={() => onUploadBill(null)} className="min-h-[44px] inline-flex items-center gap-1.5 text-sm font-bold whitespace-nowrap"
+              style={{ color: 'var(--ink-2)' }}>
+              <Upload className="w-4 h-4" strokeWidth={2.5} /> Subir boleta
+            </button>
+            {lacking.length > 0 && (
+              <button onClick={() => onRegister(null)} className="min-h-[44px] inline-flex items-center gap-1.5 text-sm font-bold whitespace-nowrap"
+                style={{ color: 'var(--primary-text)' }}>
+                <Paperclip className="w-4 h-4" strokeWidth={2.5} /> Registrar comprobantes
+              </button>
+            )}
+          </div>
         </div>
 
         <div key={selectedMonth} className="card px-4 lg:px-5 py-2 pr-fade">
@@ -174,7 +187,9 @@ export default function PropertyEstado({
                 amount={`${approx ? '≈ ' : ''}${formatCLP(unreadTotal ?? chargeTotal(charge))}`}
                 onOpen={() => onOpen(charge)}
                 action={kind === 'rent' && open && receipt?.state === 'por_confirmar'
-                  ? { label: 'Sí, llegó', run: () => onConfirmReceipts(charge.id), busy } : undefined} />
+                  ? { label: 'Sí, llegó', run: () => onConfirmReceipts(charge.id), busy }
+                  : open && !receipt?.active.length
+                    ? { label: 'Registrar', run: () => onRegister(charge), busy, quiet: true } : undefined} />
             )
           })}
 
@@ -246,7 +261,8 @@ export default function PropertyEstado({
 
 function Row({ kind, title, notes, amount, onOpen, action }: {
   kind: string; title: string; notes: Note[]; amount?: string; onOpen?: () => void
-  action?: { label: string; run: () => void; busy: boolean }
+  /** quiet = se ofrece en varias filas a la vez, así que no compite con lo urgente. */
+  action?: { label: string; run: () => void; busy: boolean; quiet?: boolean }
 }) {
   const { icon: Icon, color } = KIND_STYLE[kind] ?? { icon: ReceiptText, color: '#4D93FF' }
   const body = (
@@ -256,6 +272,8 @@ function Row({ kind, title, notes, amount, onOpen, action }: {
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-bold" style={{ color: 'var(--ink)' }}>{title}</span>
+        {/* En celular el monto va aquí: a la derecha queda solo el botón. */}
+        {amount && action && <span className="lg:hidden block text-sm font-semibold tabular-nums" style={{ color: 'var(--ink)' }}>{amount}</span>}
         {notes.map(n => <span key={n.text} className="block text-xs" style={{ color: n.color }}>{n.text}</span>)}
       </span>
     </>
@@ -264,14 +282,15 @@ function Row({ kind, title, notes, amount, onOpen, action }: {
   return (
     <div className="flex items-center gap-3">
       {onOpen ? <button onClick={onOpen} className={box} aria-label={`Ver detalle de ${title}`}>{body}</button> : <div className={box}>{body}</div>}
+      {amount && <span className={`${action ? 'hidden lg:inline' : ''} text-sm font-bold tabular-nums whitespace-nowrap`} style={{ color: 'var(--ink)' }}>{amount}</span>}
       {action && (
         <button onClick={action.run} disabled={action.busy}
-          className="px-3 min-h-[44px] rounded-xl text-xs font-bold flex-shrink-0 disabled:opacity-50 transition-transform active:scale-[.97]"
-          style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }}>
+          className={`${action.quiet ? '' : 'cta-primary'} px-3 min-h-[44px] rounded-xl text-sm font-bold flex-shrink-0 disabled:opacity-50 transition-transform active:scale-[.97]`}
+          style={action.quiet ? { background: 'var(--primary-soft)', color: 'var(--primary-text)' } : undefined}
+          aria-label={`${action.label}: ${title}`}>
           {action.label}
         </button>
       )}
-      {amount && <span className="text-sm font-bold tabular-nums whitespace-nowrap" style={{ color: 'var(--ink)' }}>{amount}</span>}
     </div>
   )
 }
