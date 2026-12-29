@@ -5,6 +5,7 @@ import TenantPortal from '@/components/TenantPortal'
 // en el celular abra esta página y no la app de la dueña.
 export const metadata: Metadata = {
   title: 'Tus comprobantes',
+  description: 'La página para enviar los comprobantes de tu arriendo.',
   manifest: null,
   referrer: 'no-referrer',
   appleWebApp: { capable: false, title: 'Comprobantes' },

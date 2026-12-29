@@ -36,9 +36,10 @@ export function SiteHeader({ home = false, current }: { home?: boolean; current?
         <div className="flex items-center gap-1 sm:gap-2">
           <a href={`${base}#pilares`} className={textLink} style={tone(false)}>Qué hace</a>
           <Link href="/seguridad" className={textLink} style={tone(current === 'seguridad')} aria-current={current === 'seguridad' ? 'page' : undefined}>Seguridad</Link>
-          <Link href="/login" className={textLink} style={tone(current === 'login')} aria-current={current === 'login' ? 'page' : undefined}>Iniciar sesión</Link>
+          {/* En teléfono solo cabe un enlace: entrar, que es lo que busca quien vuelve. */}
+          <Link href="/login" className={current === 'login' ? textLink : textLink.replace('hidden sm:', '')} style={tone(current === 'login')} aria-current={current === 'login' ? 'page' : undefined}>Iniciar sesión</Link>
           <a href={`${base}#lista`} className={textLink} style={tone(false)}>Pedir acceso</a>
-          <Link href="/demo" className="cta-primary inline-flex items-center min-h-[44px] px-4 rounded-xl text-sm font-bold transition-transform active:scale-[.98]">
+          <Link href="/demo" className={`cta-primary ${current === 'login' ? 'inline-flex' : 'hidden sm:inline-flex'} items-center min-h-[44px] px-4 rounded-xl text-sm font-bold transition-transform active:scale-[.98]`}>
             Probar la demo
           </Link>
         </div>

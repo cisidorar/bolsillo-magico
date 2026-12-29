@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 // Solo lo que se puede verificar en el código y la configuración de la app.
 // Si algo de acá cambia (un proveedor, una función de IA, el borrado de
 // cuenta), esta página se corrige antes de publicar el cambio.
-const sections: { title: string; items: { head: string; body: string }[] }[] = [
+const sections: { id?: string; title: string; items: { head: string; body: string }[] }[] = [
   {
     title: 'Lo que no hacemos',
     items: [
@@ -31,7 +31,21 @@ const sections: { title: string; items: { head: string; body: string }[] }[] = [
     items: [
       { head: 'Una base de datos administrada', body: 'Tus datos viven en una base de datos Postgres administrada por Supabase. Viajan por HTTPS y el proveedor los cifra en reposo.' },
       { head: 'Cada persona ve solo lo suyo', body: 'La propia base de datos aplica reglas por usuario: aunque hubiera un error en la aplicación, una consulta solo puede leer las filas de tu cuenta.' },
+      { head: 'Quien administra tiene acceso a la base', body: 'Bolsillo Mágico es un proyecto personal. Quien lo mantiene administra la base de datos y técnicamente puede ver lo que hay en ella, aunque la app no le muestra los gastos de otras cuentas.' },
+      { head: 'Los servicios que usamos', body: 'Supabase guarda los datos, Vercel publica la página y Resend envía los correos.' },
       { head: 'Sesión verificada', body: 'Cada visita a una página privada vuelve a validar tu sesión con el servidor de autenticación, no solo con lo que guarda tu navegador.' },
+    ],
+  },
+  {
+    id: 'arriendo',
+    title: 'Si arriendas y te llegó un enlace',
+    items: [
+      { head: 'Qué se guarda', body: 'Los comprobantes que envías, con su monto y fecha, y los datos de tu contrato que registró quien te arrienda, como tu nombre y tu correo.' },
+      { head: 'Quién lo ve', body: 'Quien te arrienda. Las demás personas que usan la app no pueden verlo.' },
+      { head: 'Cómo se leen tus comprobantes', body: 'El monto y la fecha se leen en nuestro propio servidor: el archivo no se envía a ningún servicio de inteligencia artificial. A las fotos les quitamos los datos ocultos, como la ubicación, antes de guardarlas.' },
+      { head: 'Qué no te pedimos', body: 'Ni la clave de tu banco, ni datos de tu tarjeta, ni crear una cuenta. Tampoco se paga desde esa página.' },
+      { head: 'Tu enlace es personal', body: 'Quien lo tenga puede abrir tu página, así que no lo compartas. Si se te escapó, pídele a quien te arrienda que lo anule y te mande otro.' },
+      { head: 'Si quieres borrar algo', body: 'Pídeselo a quien te arrienda.' },
     ],
   },
   {
@@ -65,7 +79,7 @@ export default function SeguridadPage() {
 
         <div className="mt-10 space-y-5">
           {sections.map(sec => (
-            <section key={sec.title} className="card p-6 lg:p-8">
+            <section key={sec.title} id={sec.id} className="card p-6 lg:p-8 scroll-mt-24">
               <h2 className="text-xl lg:text-2xl font-semibold" style={{ color: 'var(--ink)' }}>{sec.title}</h2>
               <ul className="mt-5 space-y-5">
                 {sec.items.map(it => (

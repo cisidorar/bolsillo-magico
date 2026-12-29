@@ -187,14 +187,14 @@ function LoginForm() {
       aside={(
         <>
           <p className="font-semibold leading-[1.05] text-balance" style={{ fontFamily: 'var(--font-fredoka), sans-serif', fontSize: 'clamp(2.3rem, 4.4vw, 3.5rem)', letterSpacing: '-0.02em', color: 'var(--ink)' }}>
-            Lo que viene en tu tarjeta, antes de que llegue.
+            Tu plata, clara antes de fin de mes.
           </p>
           <p className="mt-5 text-lg leading-relaxed max-w-[44ch]" style={{ color: 'var(--ink-2)' }}>
-            Entra para ver cuánto viene en tu próximo estado de cuenta y cuánto te queda del sueldo.
+            Entra para ver tus gastos, lo que viene en tu tarjeta y cuánto te queda del sueldo.
           </p>
           <p className="mt-4 inline-flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--ink-2)' }}>
             <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--primary-text)' }} aria-hidden />
-            Sin conectar tu banco ni pedir tu clave.
+            Nunca te pedimos la clave de tu banco.
           </p>
         </>
       )}
@@ -204,6 +204,11 @@ function LoginForm() {
           <p className="flex items-center justify-center gap-x-4 flex-wrap">
             <Link href="/?landing=1#lista" className="font-bold inline-flex items-center min-h-[44px]" style={{ color: 'var(--primary-text)' }}>Pide acceso</Link>
             <Link href="/demo" className="font-bold inline-flex items-center min-h-[44px]" style={{ color: 'var(--primary-text)' }}>Ver la demo</Link>
+          </p>
+          <p className="mt-3 rounded-2xl px-4 py-3 text-left" style={{ background: 'var(--surface-2)' }}>
+            <strong className="block font-bold" style={{ color: 'var(--ink)' }}>¿Vienes por tu arriendo?</strong>
+            No necesitas cuenta: abre el enlace que te llegó por correo.{' '}
+            <Link href="/?landing=1#arriendo" className="font-bold underline underline-offset-4" style={{ color: 'var(--primary-text)' }}>Cómo funciona</Link>
           </p>
         </>
       )}

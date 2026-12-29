@@ -8,9 +8,11 @@ web
 
 ## Users
 
-Cas (cisidorar@gmail.com) is the sole real user of the product. Registration has been closed since jul 2026 (`ROADMAP-uso-personal.md`): no signup form, Supabase sign-ups disabled at the project level. Since nov 2026 a public landing (`/`) and an interactive demo with fictional data (`/demo`) are back, aimed at visitors who might want the app later: their only conversion is a waitlist (`join_waitlist`, migration `20261119e`), never an account. Cas uses the full app day-to-day: expense tracking, budgets, recurring bills, income, investments, and property.
+Cas (cisidorar@gmail.com) is the owner and main user of the product. Registration has been closed since jul 2026 (`ROADMAP-uso-personal.md`): no signup form, Supabase sign-ups disabled at the project level. Since nov 2026 a public landing (`/`) and an interactive demo with fictional data (`/demo`) are back, aimed at visitors who might want the app later: their only conversion is a waitlist (`join_waitlist`, migration `20261119e`), never an account. Cas uses the full app day-to-day: expense tracking, budgets, recurring bills, income, investments, and property.
 
 A second kind of participant exists but is narrow in scope: people Cas invites into a shared trip (`/compartidos`). They get their own login and see only their own share of that trip's expenses — never Cas's dashboard, income, budget, or any other section. They are not a general audience; design work outside `/compartidos` does not need to serve them.
+
+Since dec 2026 the audience is a small invited circle: Cas, Cas's partner and a few people with their own accounts, plus the people who rent Cas's apartment. Tenants have no account: they open `/depto` with a personal link to send receipts, and may look around out of curiosity. Public pages (`/`, `/login`, `/seguridad`) must answer them too (what this is, who sees what they upload) without ever naming the owner or the property.
 
 RLS and the multi-tenant `user_id` scoping stay in place everywhere as defense in depth, even though there is currently one primary user — this is a deliberate security posture, not evidence of a broader audience.
 

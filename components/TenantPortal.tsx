@@ -106,8 +106,10 @@ export default function TenantPortal() {
         <main className="space-y-4 lg:pt-4">
           {error && (
             <div className="card p-6" style={cardShadow} role="alert">
-              <h1 className="text-xl font-semibold mb-2" style={{ color: 'var(--ink)' }}>No pudimos abrir tu página.</h1>
-              <p className="text-base leading-relaxed" style={{ color: 'var(--ink)' }}>{error}</p>
+              <h1 className="text-xl font-semibold mb-2" style={{ color: 'var(--ink)' }}>{token ? 'No pudimos abrir tu página.' : 'Abre esta página con tu enlace.'}</h1>
+              <p className="text-base leading-relaxed max-w-[60ch]" style={{ color: 'var(--ink)' }}>
+                {token ? error : 'Aquí se envían los comprobantes del arriendo, sin crear una cuenta. Busca el enlace en tu correo o pídeselo a quien te arrienda.'}
+              </p>
               {token && <button onClick={() => load(token)} className={primaryButton + ' mt-5'}>Intentar de nuevo</button>}
             </div>
           )}
@@ -167,14 +169,26 @@ export default function TenantPortal() {
           )}
         </main>
 
+        {error && <p className="pt-4"><About /></p>}
         {data && !error && !uploading && (
           <footer className="pt-8 space-y-1 text-center text-sm" style={{ color: 'var(--ink-2)' }}>
             <p>Tus comprobantes los ve solo quien te arrienda. Este enlace es personal: no lo compartas.</p>
             {data.emails && <Reminders off={data.emails.remindersOff} token={token} onChange={() => load(token)} />}
+            <p><About /></p>
           </footer>
         )}
       </div>
     </div>
+  )
+}
+
+/** En otra pestaña: su página privada queda abierta. */
+function About() {
+  return (
+    <a href="/?landing=1#arriendo" target="_blank" rel="noopener noreferrer"
+      className={`min-h-[44px] inline-flex items-center px-1 text-sm font-bold rounded-lg ${focusRing}`} style={{ color: 'var(--primary-text)' }}>
+      ¿Qué es Bolsillo Mágico?
+    </a>
   )
 }
 

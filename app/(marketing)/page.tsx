@@ -1,10 +1,11 @@
 import Link from 'next/link'
-import { ArrowRight, ShieldCheck, Download, Landmark, ChevronDown } from 'lucide-react'
+import { ArrowRight, ShieldCheck, Download, Landmark, ChevronDown, Plane, TrendingUp, Building2 } from 'lucide-react'
 import { formatCLP, getNowChile, nextPaydayDate } from '@/lib/utils'
 import ProximosPagosDemo from '@/components/landing/ProximosPagosDemo'
 import SueldoDemo from '@/components/landing/SueldoDemo'
 import FijosDemo from '@/components/landing/FijosDemo'
 import PorCobrarDemo from '@/components/landing/PorCobrarDemo'
+import ArriendoMuestra from '@/components/landing/ArriendoMuestra'
 import MobileCta from '@/components/landing/MobileCta'
 import WaitlistForm from '@/components/landing/WaitlistForm'
 import { SiteHeader, SiteFooter } from '@/components/site/SiteChrome'
@@ -72,11 +73,11 @@ export default function LandingPage() {
               Que el estado de cuenta no te pille por sorpresa.
             </h1>
             <p className="lp-hero-in mt-5 text-lg leading-relaxed max-w-[50ch]" style={{ color: 'var(--ink-2)', ['--i' as string]: 1 }}>
-              Ves cuánto viene en tu tarjeta, cuándo lo pagas y cuánto te queda del sueldo, con tus cuotas y cobros fijos ya contados.
+              Bolsillo Mágico es una app para llevar tus gastos. Ves cuánto viene en tu tarjeta, cuándo lo pagas y cuánto te queda del sueldo.
             </p>
             <p className="lp-hero-in mt-4 inline-flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--ink-2)', ['--i' as string]: 2 }}>
               <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--primary-text)' }} aria-hidden />
-              Sin conectar tu banco ni pedir tu clave.
+              Sin conectarse a tu banco ni pedir su clave.
             </p>
           </div>
           <div className="lp-hero-in min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-2" style={{ ['--i' as string]: 2 }}>
@@ -93,7 +94,11 @@ export default function LandingPage() {
               </a>
             </div>
             <p className="mt-4 text-sm" style={{ color: 'var(--ink-2)' }}>
-              La demo funciona sin cuenta y con datos de ejemplo. Abrimos cupos de a poco, para cuidar que todo funcione bien.
+              La demo funciona sin cuenta y con datos de ejemplo.
+            </p>
+            <p className="text-sm" style={{ color: 'var(--ink-2)' }}>
+              ¿Llegaste por tu arriendo?{' '}
+              <a href="#arriendo" className="font-bold inline-flex items-center min-h-[44px]" style={{ color: 'var(--primary-text)' }}>Mira cómo funciona para ti</a>
             </p>
           </div>
         </section>
@@ -166,7 +171,7 @@ export default function LandingPage() {
             visual={<SueldoDemo cycle={cycle} />}
           >
             <p>Si te pagan a fin de mes, con ese sueldo vives el mes siguiente. Bolsillo Mágico lo cuenta así: te muestra cuánto queda, cuándo llega el próximo pago y qué ya está comprometido con cuotas y cobros fijos.</p>
-            <p>Sube tu liquidación en PDF y el ingreso del mes se registra solo.</p>
+            <p>Si activas la lectura de liquidaciones, subes el PDF y el ingreso del mes se registra solo.</p>
           </Pillar>
 
           <Pillar
@@ -223,9 +228,30 @@ export default function LandingPage() {
             <p>Lo fijo se registra solo, y si ya llevas tus gastos en una planilla, los importas en CSV. Nunca pedimos tu clave del banco.</p>
           </Pillar>
 
-          <p className="text-base max-w-[60ch]" style={{ color: 'var(--ink-2)' }}>
-            Y si inviertes o arriendas una propiedad, hay módulos opcionales para eso. Es una herramienta de seguimiento, no asesoría financiera.
-          </p>
+          <section aria-labelledby="modulos">
+            <h2 id="modulos" className="text-2xl lg:text-3xl font-semibold leading-tight" style={{ color: 'var(--ink)' }}>Y solo si te sirve, se suma lo demás.</h2>
+            <ul className="mt-6 grid sm:grid-cols-3 gap-x-10 gap-y-6">
+              {([
+                [Plane, 'Viajes compartidos', 'Cada persona ve su parte. Si reparten según el sueldo, solo se comparte el porcentaje.'],
+                [TrendingUp, 'Ahorro e inversiones', 'Depósitos, cuentas de ahorro y acciones en dólares, junto a tu patrimonio.'],
+                [Building2, 'Una propiedad en arriendo', 'El arriendo, las cuentas del mes y sus comprobantes, aparte de tus gastos.'],
+              ] as const).map(([Icon, t, d]) => (
+                <li key={t}>
+                  <Icon className="w-6 h-6" style={{ color: 'var(--primary-text)' }} aria-hidden />
+                  <p className="mt-2 text-lg font-semibold" style={{ color: 'var(--ink)' }}>{t}</p>
+                  <p className="mt-1 text-base leading-relaxed" style={{ color: 'var(--ink-2)' }}>{d}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {/* Quien llega por un arriendo: no es usuario de la app y no busca una. */}
+          <Pillar id="arriendo" title="¿Te llegó un enlace por tu arriendo?" visual={<ArriendoMuestra month={MONTHS[month - 1]} />}>
+            <p>Quien te arrienda usa Bolsillo Mágico para ordenar los pagos. Tú no necesitas cuenta ni instalar nada: tu enlace abre una página donde ves qué falta este mes y subes tus comprobantes.</p>
+            <p>Esa página no te pide claves ni datos de tu tarjeta, y no se paga por ahí. Lo que subes lo ve quien te arrienda, no las demás personas que usan la app.</p>
+            <p>¿Perdiste el enlace? Búscalo en tu correo o pídeselo a quien te arrienda.</p>
+            <Link href="/seguridad#arriendo" className="font-bold inline-flex items-center min-h-[44px]" style={{ color: 'var(--primary-text)' }}>Qué se guarda y quién lo ve</Link>
+          </Pillar>
         </div>
 
         {/* ── Confianza: lo verificable, sin testimonios inventados ── */}
@@ -235,7 +261,7 @@ export default function LandingPage() {
             <ul className="mt-8 grid sm:grid-cols-3 gap-x-10 gap-y-8">
               {[
                 [Landmark, 'No se conecta a tu banco', 'Registras tú, o importas un CSV. No pedimos claves bancarias.'],
-                [ShieldCheck, 'Cada dato es solo tuyo', 'La base de datos separa a cada persona: nadie más puede leer tus gastos.'],
+                [ShieldCheck, 'Cada cuenta va por separado', 'La base de datos separa a cada persona: nadie más con cuenta puede ver tus gastos.'],
                 [Download, 'Te lo llevas cuando quieras', 'Exporta todos tus gastos en CSV en cualquier momento.'],
               ].map(([Icon, t, d]) => {
                 const I = Icon as typeof Landmark
@@ -271,11 +297,13 @@ export default function LandingPage() {
               ['¿Funciona con mi tarjeta?',
                 'Con cualquier tarjeta de crédito: indicas el día en que factura y el día en que vence, y la app calcula en qué estado cae cada compra. También sirve para débito y efectivo.'],
               ['¿Quién puede ver mis datos?',
-                'Solo tú. La base de datos separa a cada persona, y puedes exportar todos tus gastos en CSV cuando quieras. Lo explicamos en detalle en la página de seguridad.'],
+                'En la app, solo tú: ninguna otra persona con cuenta puede ver tus gastos. Quien administra Bolsillo Mágico mantiene la base de datos y técnicamente tiene acceso a ella. Está explicado en la página de seguridad.'],
+              ['¿Quién está detrás?',
+                'Es un proyecto personal hecho en Chile, no una empresa ni un banco. Hoy lo usa un grupo pequeño de personas invitadas.'],
               ['¿Es asesoría financiera?',
                 'No. Es una herramienta de seguimiento: te muestra lo que ya pasó y lo que viene, no te dice qué hacer con tu plata.'],
               ['¿Cómo entro?',
-                'Abrimos cupos de a poco, por invitación. Mientras tanto puedes probar la demo sin cuenta, y si quieres un lugar, deja tu correo en el formulario de abajo.'],
+                'Por invitación. Puedes probar la demo sin cuenta y, si quieres usarla, deja tu correo en el formulario de abajo. Si arriendas, no necesitas cuenta: entras con tu enlace.'],
             ].map(([q, a]) => (
               <details key={q} className="lp-faq group rounded-2xl" style={{ background: 'var(--surface)' }}>
                 <summary className="flex items-center justify-between gap-4 min-h-[56px] px-5 py-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-base font-semibold rounded-2xl"
@@ -297,7 +325,7 @@ export default function LandingPage() {
                 Pide acceso.
               </h2>
               <p className="mt-4 text-lg leading-relaxed max-w-[48ch]" style={{ color: 'rgba(255,255,255,0.92)' }}>
-                Bolsillo Mágico es nuevo y se comparte por invitación, de a poco. Deja tu correo y te escribimos si hay un lugar para ti; lo que nos cuentes cambia lo que sigue.
+                Es un proyecto personal que se comparte por invitación. Deja tu correo y te escribimos si hay un lugar para ti.
               </p>
             </div>
             <WaitlistForm />
