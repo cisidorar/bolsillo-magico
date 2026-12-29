@@ -148,15 +148,18 @@
   @media (min-width: 640px) { .lp-sheet { animation: lpModal .25s cubic-bezier(.16,1,.3,1); } }
   /* Portada: boletas que entran al bolsillo, nivel del sueldo, foco sobre color */
   .lp-slip { transition: transform .6s cubic-bezier(.16,1,.3,1); }
-  .lp-level { transition: transform .5s cubic-bezier(.16,1,.3,1); }
   .lp-share { transition: background-color .2s, transform .2s cubic-bezier(.16,1,.3,1); }
   @media (hover:hover) { .lp-share:hover { transform: translateY(-4px); } .lp-slip:hover { filter: brightness(1.05); } }
-  .lp-on-color :is(a,button,summary):focus-visible, .lp-on-color input[type=range]:focus-visible { outline: 3px solid #FFC23C; outline-offset: 3px; }
+  .lp-on-color :is(a,button,summary):focus-visible { outline: 3px solid #FFC23C; outline-offset: 3px; }
   .lp-on-color .card :is(a,button):focus-visible { outline-color: var(--primary-text); }
-  .lp-range:focus-within { outline: 3px solid var(--primary-text); outline-offset: 8px; border-radius: 12px; }
   /* Al bajar por la portada (components/landing/scroll.ts). Los cobros caen en
      su día; las partes de la cuenta salen desde la tuya. */
-  .lp-cae { transition: transform .32s cubic-bezier(.16,1,.3,1), opacity .2s ease; transition-delay: calc(var(--i, 0) * 90ms); }
+  .lp-cae { transition: transform .32s cubic-bezier(.16,1,.3,1), opacity .2s ease; transition-delay: var(--espera, 0ms); }
+  /* Tramo donde una pieza se queda quieta mientras el scroll la hace avanzar. */
+  @media (prefers-reduced-motion: no-preference) {
+    .lp-pin::after { content: ''; display: block; height: 70svh; }
+    .lp-pin-in { position: sticky; top: max(84px, calc(50svh - var(--medio, 250px))); }
+  }
   [data-estado="antes"] .lp-cae { opacity: 0; transform: translateY(-14px) scale(.95); transition: none; }
   .lp-cuenta > div { transition: transform .6s cubic-bezier(.77,0,.175,1); }
   .lp-cuenta > div:first-child { position: relative; z-index: 1; }
@@ -172,7 +175,7 @@
   .lp-cta-bar[data-show="true"] { transform: none; }
   @media (prefers-reduced-motion: reduce) {
     .lp-hero-in, .lp-tab, .lp-pop, .sd-flip, .lp-flash, .lp-backdrop, .lp-sheet, .lp-faq .lp-faq-a { animation: none !important; }
-    .lp-cta-bar, .lp-slip, .lp-level, .lp-share, .lp-cae, .lp-cuenta > div { transition: none; }
+    .lp-cta-bar, .lp-slip, .lp-share, .lp-cae, .lp-cuenta > div { transition: none; }
   }
 
   body {

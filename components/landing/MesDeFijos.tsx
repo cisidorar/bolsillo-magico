@@ -14,6 +14,9 @@ const FIXED = [
 ]
 const GYM = { day: 23, name: 'Gimnasio', amount: 24990, icon: Dumbbell, note: 'Listo: desde ahora se registra solo.' }
 
+// Entre cobro y cobro, cada vez menos espera: una ola y no un metrónomo.
+const ESPERA = [0, 130, 230, 310, 370]
+
 export default function MesDeFijos() {
   const { year, month } = getNowChile()
   const [added, setAdded] = useState(false)
@@ -40,7 +43,7 @@ export default function MesDeFijos() {
           const ghost = d === GYM.day && !added
           const orden = [...FIXED, GYM].findIndex(f => f.day === d)
           return (
-            <div key={d} className="lp-cae aspect-square min-h-[44px]" style={{ ['--i' as string]: orden }}>
+            <div key={d} className="lp-cae aspect-square min-h-[44px]" style={{ ['--espera' as string]: `${ESPERA[orden]}ms` }}>
             <button type="button" onClick={() => setSel(d)} aria-pressed={sel === d}
               aria-label={`Día ${d}: ${it.name}, ${formatCLP(it.amount)}${ghost ? ', sugerido' : ''}`}
               className="w-full h-full rounded-xl sm:rounded-2xl flex items-center justify-center transition-transform active:scale-95"

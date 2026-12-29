@@ -67,8 +67,10 @@ export default function LandingPage() {
 
         <div id="pilares" className="scroll-mt-[72px]">
           <section id="tarjeta" className={`${wrap} py-20 lg:py-32`}>
+            <div className="lp-pin"><div className="lp-pin-in">
             <h2 className="text-xl lg:text-2xl font-semibold mb-6" style={{ color: 'var(--ink-2)' }}>Un día puede ser un mes más para pagar.</h2>
             <DiaDeCompra />
+            </div></div>
             <p className="mt-4 text-base max-w-[62ch]" style={{ color: 'var(--ink-3)' }}>
               Ejemplo con una tarjeta que cierra el 20 y vence el 5. Vale si pagas el total facturado: en cuotas o pagando el mínimo hay intereses.
             </p>
@@ -90,7 +92,9 @@ export default function LandingPage() {
               <p className="mt-5 mb-12 text-lg leading-relaxed text-center mx-auto max-w-[56ch]" style={{ color: '#C9D8F0' }}>
                 Si te pagan a fin de mes, con ese sueldo vives el siguiente. La app lo cuenta así, y también lo que ya está comprometido en cuotas y cobros fijos.
               </p>
-              <SueldoBolsillo month={MONTHS[Number(lastPay.slice(5, 7)) - 1]} daysToPay={nextPay ? daysBetween(today, nextPay) : null} />
+              <div className="lp-pin"><div className="lp-pin-in" style={{ ['--medio' as string]: '170px' }}>
+                <SueldoBolsillo month={MONTHS[Number(lastPay.slice(5, 7)) - 1]} daysToPay={nextPay ? daysBetween(today, nextPay) : null} />
+              </div></div>
             </div>
           </section>
 
