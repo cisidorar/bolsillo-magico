@@ -8,6 +8,9 @@ pegarlos a mano en el panel. Cada vez que se cambie un archivo de esta carpeta, 
 | `invite.html` | Authentication → Email Templates → **Invite user** | `Te invitaron a Bolsillo Mágico` |
 | `recovery.html` | Authentication → Email Templates → **Reset password** | `Cambia tu clave de Bolsillo Mágico` |
 
+Los HTML se generan con la plantilla común (`docs/EMAIL_SYSTEM.md`): edita `build.ts`, no los archivos, y corre
+`npx -y tsx supabase/email-templates/build.ts`.
+
 ## Pasos
 
 1. Abre la plantilla en el panel, pon el asunto de la tabla y pega el contenido del archivo en el cuerpo.

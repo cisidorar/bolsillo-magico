@@ -43,7 +43,7 @@ describe('contenido', () => {
     againMail(ctx, rent, '<img src=x onerror=alert(1)>'), ownerRentMail(ctx, rent, 300000, '2027-01-04', 'https://x.test'),
   ]
   it('nunca muestra la multa', () => mails.forEach(m => expect(m.html).not.toMatch(/425\.000|25\.000|multa/i)))
-  it('escapa lo que escriben las personas', () => expect(mails[6].html).not.toContain('<img'))
+  it('escapa lo que escriben las personas', () => expect(mails[6].html).not.toContain('<img src=x'))
   it('el botón abre la cuenta correcta', () => {
     expect(mails[1].html).toContain('depto#clave~rent')
     expect(mails[3].subject).toBe('Faltan 2 comprobantes de enero')

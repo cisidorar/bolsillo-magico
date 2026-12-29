@@ -130,6 +130,10 @@ One rule for the whole app — coral, gold and mint each map to exactly one seve
 - **Mint** = positive confirmation only. Never used for a banner or for anything actionable/alert-shaped — an actionable-but-not-urgent nudge (e.g. Radar's "Plata parada") is gold, not mint, even if the news itself is "good."
 - Applies transversally: `/inicio`, `/recurrentes`, `/analisis`, `/presupuesto`, `/inversiones` (already followed there: buy=mint, sell=coral, caution=gold).
 
+### Correos
+
+Todos los correos salen de una sola plantilla, `supabase/functions/_shared/email.ts`, según `docs/EMAIL_SYSTEM.md`; ninguno escribe HTML propio. El contenido vive en `supabase/functions/notify-*/template.ts` (funciones puras) y en `lib/tenant-mail.ts`. Un correo nuevo se agrega a `lib/emails.test.ts`, que vigila la guía y genera la vista previa. Las Edge Functions se despliegan aparte de `main`; si cambia `_shared/`, se despliegan todas.
+
 ### Multi-Category URL Filter
 
 Historial supports filtering by multiple categories simultaneously using a comma-separated `cats` URL param: `?cats=uuid1,uuid2,uuid3`. Parse with `cats.split(',').filter(Boolean)`, query with `.in('category_id', catIds)`.

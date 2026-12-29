@@ -4,6 +4,7 @@
 // bancarios, multa ni archivos.
 
 import { formatCLP } from './utils'
+import { b, esc, hero, renderEmail, rows, text, type Mail, type Row, type Tone } from '../supabase/functions/_shared/email'
 import { monthName, joinEs } from './property-estado'
 import { isSent, type TenantItem } from './tenant-portal'
 
@@ -18,10 +19,8 @@ export interface MailContext {
   url:    string
 }
 
-export interface Mail { subject: string; html: string }
+export type { Mail }
 
-const esc = (t: string) =>
-  t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 const longDay = (d: string) =>
   new Date(d + 'T12:00:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '')
@@ -37,50 +36,35 @@ const ARTICLE: Record<string, string> = {
 }
 
 interface Layout {
-  place: string; title: string; hello: string
+  ctx: MailContext; title: string; hello: string; preheader: string
+  chip?: { text: string; tone: Tone }
   /** Párrafos en HTML ya escapado. */
   body: string[]
-  rows?: { label: string; value: string; strong?: boolean }[]
+  hero?: { label: string; value: string; note?: string }
+  rows?: Row[]
   after?: string[]
   button?: { text: string; url: string }
-  footer: string
+  /** Los recordatorios llevan el enlace para apagarlos. */
+  reminder?: boolean
 }
 
-const P = 'margin:0 0 16px;font-size:15px;line-height:1.6;color:#4A5B75'
-
-/** Mismo estilo que el correo de reajuste. Tablas y estilos en línea: lo que leen los clientes de correo. */
-function layout(m: Layout): string {
-  const rows = (m.rows ?? []).map(r => `<tr>
-<td style="padding:10px 0;font-size:14px;color:${r.strong ? '#0E2A52;font-weight:700' : '#5B6B82'}">${esc(r.label)}</td>
-<td style="padding:10px 0;text-align:right;color:${r.strong ? '#1B6DD4;font-size:20px;font-weight:800' : '#0E2A52;font-size:15px;font-weight:600'}">${esc(r.value)}</td></tr>`).join('')
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(m.title)}</title></head>
-<body style="margin:0;padding:0;background:#F4F7FB;font-family:'Helvetica Neue',Arial,sans-serif">
-<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:#F4F7FB;padding:28px 12px"><tr><td align="center">
-<table width="520" cellpadding="0" cellspacing="0" role="presentation" style="background:#ffffff;border-radius:20px;width:100%;max-width:520px">
-<tr><td style="padding:32px 28px 8px">
-<p style="margin:0 0 6px;font-size:13px;color:#5B6B82">Arriendo · ${esc(m.place)}</p>
-<h1 style="margin:0 0 20px;font-size:23px;line-height:1.25;font-weight:700;color:#0E2A52">${esc(m.title)}</h1>
-<p style="${P}">Hola, ${esc(m.hello)}.</p>
-${m.body.map(b => `<p style="${P}">${b}</p>`).join('\n')}
-${rows ? `<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin:0 0 20px;background:#F4F7FB;border-radius:14px"><tr><td style="padding:6px 18px"><table width="100%" cellpadding="0" cellspacing="0" role="presentation">${rows}</table></td></tr></table>` : ''}
-${(m.after ?? []).map(b => `<p style="${P};font-size:14px">${b}</p>`).join('\n')}
-</td></tr>
-${m.button ? `<tr><td style="padding:4px 28px 32px"><a href="${esc(m.button.url)}" style="display:block;background:#1B6DD4;color:#ffffff;text-decoration:none;text-align:center;font-size:16px;font-weight:700;padding:15px 24px;border-radius:14px">${esc(m.button.text)}</a></td></tr>` : '<tr><td style="padding:0 0 16px"></td></tr>'}
-</table>
-<p style="margin:18px 0 0;font-size:12px;line-height:1.6;color:#5B6B82">${m.footer}</p>
-</td></tr></table></body></html>`
-}
+/** Misma plantilla que el resto de los correos: docs/EMAIL_SYSTEM.md. */
+const layout = (m: Layout): string => renderEmail({
+  siteUrl: new URL(m.ctx.url).origin, context: `Arriendo · ${m.ctx.place}`, chip: m.chip,
+  title: m.title, hello: m.hello, preheader: m.preheader,
+  blocks: [...m.body.map(text), m.hero ? hero(m.hero) : '', rows(m.rows ?? []), ...(m.after ?? []).map(text)],
+  cta: m.button, reason: 'Correo enviado con Bolsillo Mágico.',
+  footerLink: m.reminder ? { text: 'Dejar de recibir recordatorios', url: `${m.ctx.url}~correos` } : null,
+})
 
 const reply = (c: MailContext) => `Si respondes este correo, le llega a ${esc(c.owner)}.`
-const plainFooter = 'Bolsillo Mágico'
-const reminderFooter = (c: MailContext) =>
-  `Bolsillo Mágico · <a href="${esc(c.url)}~correos" style="color:#5B6B82">Dejar de recibir recordatorios</a>`
 
 export function welcomeMail(c: MailContext, dueDay: number): Mail {
   return {
     subject: 'Comprobantes del arriendo: desde ahora, por aquí',
     html: layout({
-      place: c.place, title: 'Tus comprobantes, en un solo lugar', hello: c.tenant,
+      ctx: c, title: 'Tus comprobantes, en un solo lugar', hello: c.tenant,
+      preheader: 'Pagas igual que siempre y subes la foto. No necesitas crear una cuenta.',
       body: [
         `${esc(c.owner)} usa Bolsillo Mágico para llevar los pagos del arriendo. Desde ahora puedes enviar ahí tus comprobantes.`,
         'Pagas igual que siempre. Después abres tu página y adjuntas la foto, la captura o el PDF. No necesitas crear una cuenta.',
@@ -93,7 +77,7 @@ export function welcomeMail(c: MailContext, dueDay: number): Mail {
         `Te escribiremos cuando se acerque el arriendo y si falta alguna cuenta. Tus comprobantes los ve solo ${esc(c.owner)}.`,
         `El enlace es personal: no lo reenvíes. ${reply(c)}`,
       ],
-      button: { text: 'Ver mi página', url: c.url }, footer: plainFooter,
+      button: { text: 'Ver mi página', url: c.url },
     }),
   }
 }
@@ -105,14 +89,13 @@ export function rentMail(c: MailContext, rent: TenantItem, today: string): Mail 
   return {
     subject: last ? `Hoy vence el arriendo de ${month}` : `Arriendo de ${month}: ${amount}`,
     html: layout({
-      place: c.place, title: last ? `Hoy vence el arriendo de ${month}` : `Arriendo de ${month}`, hello: c.tenant,
+      ctx: c, title: last ? `Hoy vence el arriendo de ${month}` : `Arriendo de ${month}`, hello: c.tenant,
+      chip: last ? { text: 'Vence hoy', tone: 'soon' } : undefined,
+      preheader: last ? 'Todavía no vemos tu comprobante.' : `El plazo es el ${longDay(rent.dueDate)}.`,
       body: [last ? 'Todavía no vemos tu comprobante. Si ya pagaste, súbelo y listo.' : `Este es el detalle de ${month}. Cuando pagues, sube aquí el comprobante.`],
-      rows: [
-        { label: 'Plazo', value: last ? `hoy, ${day(rent.dueDate)}` : longDay(rent.dueDate) },
-        { label: 'Arriendo', value: amount, strong: true },
-      ],
+      hero: { label: 'Arriendo', value: amount, note: last ? `Plazo: hoy, ${day(rent.dueDate)}` : `Plazo: ${longDay(rent.dueDate)}` },
       after: [reply(c)],
-      button: { text: 'Subir comprobante', url: `${c.url}~rent` }, footer: reminderFooter(c),
+      button: { text: 'Subir comprobante', url: `${c.url}~rent` }, reminder: true,
     }),
   }
 }
@@ -128,14 +111,15 @@ export function missingMail(c: MailContext, missing: TenantItem[], received: Ten
   return {
     subject: title,
     html: layout({
-      place: c.place, title, hello: c.tenant,
+      ctx: c, title, hello: c.tenant, chip: { text: 'Pendiente', tone: 'soon' },
+      preheader: `Nos falta: ${joinEs(missing.map(i => ARTICLE[i.kind] ?? i.label.toLowerCase()))}.`,
       body: [got.length && !mixed ? `Ya recibimos ${esc(joinEs(got))}. Nos falta esto:` : 'Nos falta esto:'],
       rows: missing.map(i => ({
         label: mixed ? capital(of(i)) : i.label, value: `${i.dueDate < today ? 'era para' : 'vence'} el ${day(i.dueDate)}`,
       })),
       after: ['¿Todavía no te llega alguna cuenta? Puedes avisarlo en la misma página.', reply(c)],
       button: { text: missing.length === 1 ? 'Subir comprobante' : 'Subir comprobantes', url: missing.length === 1 ? `${c.url}~${missing[0].kind}` : c.url },
-      footer: reminderFooter(c),
+      reminder: true,
     }),
   }
 }
@@ -147,13 +131,12 @@ export function receivedMail(c: MailContext, lines: ReceivedLine[]): Mail {
   return {
     subject: one ? `Recibimos tu comprobante ${ofThe(one.kind, one.label)} de ${monthName(one.month)}` : `Recibimos tus ${lines.length} comprobantes`,
     html: layout({
-      place: c.place, title: one ? 'Recibimos tu comprobante' : `Recibimos tus ${lines.length} comprobantes`, hello: c.tenant,
+      ctx: c, title: one ? 'Recibimos tu comprobante' : `Recibimos tus ${lines.length} comprobantes`, hello: c.tenant,
+      chip: { text: 'Recibido', tone: 'good' }, preheader: `${c.owner} ya puede ${one ? 'verlo' : 'verlos'}.`,
       body: [`${one ? 'Quedó registrado' : 'Quedaron registrados'} y ${esc(c.owner)} ya puede ver${one ? 'lo' : 'los'}.`],
-      rows: one
-        ? [{ label: 'Cuenta', value: capital(of(one)) }, { label: 'Fecha del pago', value: day(one.paidOn) }, { label: 'Monto informado', value: formatCLP(one.amount), strong: true }]
-        : lines.map(l => ({ label: `${capital(of(l))}, pagado el ${day(l.paidOn)}`, value: formatCLP(l.amount) })),
+      hero: one ? { label: capital(of(one)), value: formatCLP(one.amount), note: `Pagado el ${day(one.paidOn)}` } : undefined,
+      rows: one ? [] : lines.map(l => ({ label: `${capital(of(l))}, pagado el ${day(l.paidOn)}`, value: formatCLP(l.amount) })),
       after: ['¿No lo enviaste tú o hay un error? Responde este correo.'],
-      footer: plainFooter,
     }),
   }
 }
@@ -163,11 +146,11 @@ export function completeMail(c: MailContext, month: string, items: TenantItem[],
   return {
     subject: title,
     html: layout({
-      place: c.place, title, hello: c.tenant,
+      ctx: c, title, hello: c.tenant, chip: { text: 'Completo', tone: 'good' },
+      preheader: 'No tienes que hacer nada más.',
       body: [`Recibimos los ${items.length} comprobantes. No tienes que hacer nada más por ${monthName(month)}.`],
       rows: items.map(i => ({ label: i.label, value: formatCLP(amounts[i.id] ?? i.amount ?? 0) })),
       after: ['Gracias por enviarlos. ¿Hay un error? Responde este correo.'],
-      footer: plainFooter,
     }),
   }
 }
@@ -177,10 +160,11 @@ export function againMail(c: MailContext, item: { kind: string; label: string; m
   return {
     subject: `${title} de ${monthName(item.month)}`,
     html: layout({
-      place: c.place, title, hello: c.tenant,
-      body: [`${esc(c.owner)} revisó el de ${esc(monthName(item.month))} y dejó este comentario:`, `<strong style="color:#0E2A52">«${esc(reason)}»</strong>`],
+      ctx: c, title, hello: c.tenant, chip: { text: 'Por reenviar', tone: 'soon' },
+      preheader: `${c.owner} dejó un comentario.`,
+      body: [`${esc(c.owner)} revisó el de ${esc(monthName(item.month))} y dejó este comentario:`, b(`«${reason}»`)],
       after: [reply(c)],
-      button: { text: 'Subir de nuevo', url: `${c.url}~${item.kind}` }, footer: plainFooter,
+      button: { text: 'Subir de nuevo', url: `${c.url}~${item.kind}` },
     }),
   }
 }
@@ -192,15 +176,15 @@ export function ownerRentMail(c: MailContext, rent: TenantItem, informed: number
   return {
     subject: informed < due ? `Llegó una parte del arriendo de ${month}` : `Llegó el comprobante del arriendo de ${month}`,
     html: layout({
-      place: c.place, title: informed < due ? `Llegó una parte del arriendo de ${month}` : `Llegó el comprobante de ${month}`, hello: c.owner,
+      ctx: c, title: informed < due ? `Llegó una parte del arriendo de ${month}` : `Llegó el comprobante de ${month}`, hello: c.owner,
+      chip: { text: 'Por confirmar', tone: 'soon' }, preheader: 'Revisa que el abono esté en tu cuenta.',
       body: [`${esc(c.tenant)} subió el comprobante del arriendo. Revisa que el abono esté en tu cuenta.`],
+      hero: { label: 'Monto informado', value: formatCLP(informed), note: `Pagado el ${day(paidOn)}` },
       rows: [
-        { label: 'Fecha del pago', value: day(paidOn) },
         { label: `Renta de ${month}`, value: formatCLP(due) },
-        { label: 'Monto informado', value: formatCLP(informed), strong: true },
-        ...(informed < due ? [{ label: 'Falta', value: formatCLP(due - informed) }] : []),
+        ...(informed < due ? [{ label: 'Falta', value: formatCLP(due - informed), strong: true }] : []),
       ],
-      button: { text: 'Revisar y confirmar', url: `${siteUrl}/propiedad` }, footer: plainFooter,
+      button: { text: 'Revisar y confirmar', url: `${siteUrl}/propiedad` },
     }),
   }
 }

@@ -9,17 +9,14 @@
  */
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { sendMail } from '../_shared/send.ts'
+import { reminderMail, sample, type ReminderItem } from './template.ts'
 
-const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')!
 const SITE_URL       = Deno.env.get('SITE_URL') ?? 'https://www.bolsillomagico.com'
 const SUPABASE_URL   = Deno.env.get('SUPABASE_URL')!
 const SERVICE_KEY    = Deno.env.get('DB_SERVICE_KEY')!
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-function fmtCLP(n: number) {
-  return '$' + Math.abs(n).toLocaleString('es-CL', { maximumFractionDigits: 0 })
-}
 
 function todayInCL(): Date {
   // Hora actual en Santiago (UTC-3 / UTC-4 en verano; usamos UTC-4 como aproximación segura)
@@ -60,23 +57,8 @@ Deno.serve(async (req: Request) => {
   if (force) {
     const testEmail = (body?.email as string) ?? null
     if (!testEmail) return new Response('Pasa tu email: {"type":"due","force":true,"email":"tu@email.com"}', { status: 400 })
-    const testItems = [
-      { name: 'Netflix', amount: 9_490, domain: 'netflix.com', category: { name: 'Entretenimiento', color: '#8B5CF6', bg_color: '#F5F3FF', icon: '🎬' } },
-      { name: 'Spotify', amount: 5_990, domain: 'spotify.com', category: { name: 'Entretenimiento', color: '#8B5CF6', bg_color: '#F5F3FF', icon: '🎵' } },
-    ]
-    const totalAmount = testItems.reduce((s, i) => s + i.amount, 0)
-    const targetDate = `${monthStr}-${String(today).padStart(2, '0')}`
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from: 'Bolsillo Mágico <noreply@bolsillomagico.com>',
-        to: testEmail,
-        subject: type === 'due' ? 'Recordatorio: Netflix y Spotify vencen hoy · Bolsillo Mágico' : 'Netflix y Spotify no han sido registrados · Bolsillo Mágico',
-        html: reminderEmailHtml({ type: type as 'due' | 'overdue', displayName: 'Cas', items: testItems, totalAmount, targetDate, siteUrl: SITE_URL }),
-      }),
-    })
-    return new Response(JSON.stringify({ test: true, ok: res.ok }), { headers: { 'Content-Type': 'application/json' } })
+    const ok = await sendMail(testEmail, reminderMail(sample(SITE_URL, type)))
+    return new Response(JSON.stringify({ test: true, ok }), { headers: { 'Content-Type': 'application/json' } })
   }
 
   // 1. Usuarios con notify_recurring = true
@@ -213,36 +195,14 @@ Deno.serve(async (req: Request) => {
       if (logErr) { skipped++; continue }  // ya enviado
     }
 
-    const totalAmount = items.reduce((s: number, i: { amount: number }) => s + i.amount, 0)
+    const ok = await sendMail(email, reminderMail({
+      siteUrl: SITE_URL, displayName: profile.display_name ?? '', type, items: items as unknown as ReminderItem[], today: targetDate,
+    }))
 
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${RESEND_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: 'Bolsillo Mágico <noreply@bolsillomagico.com>',
-        to:   email,
-        subject: type === 'due'
-          ? `${items.length === 1 ? `Recordatorio: ${items[0].name} vence hoy` : `Tienes ${items.length} gastos que vencen hoy`} · Bolsillo Mágico`
-          : `${items.length === 1 ? `${items[0].name} no ha sido registrado` : `${items.length} gastos atrasados sin registrar`} · Bolsillo Mágico`,
-        html: reminderEmailHtml({
-          type,
-          displayName: profile.display_name ?? 'Usuario',
-          items,
-          totalAmount,
-          targetDate,
-          siteUrl: SITE_URL,
-        }),
-      }),
-    })
-
-    if (res.ok) sent++
+    if (ok) sent++
     else {
       // Ver notify-budget: si el envío falla hay que borrar el log recién
       // insertado, si no ref_key queda "quemado" y bloquea reintentos.
-      console.error(`Resend error for ${email}:`, await res.text())
       if (!force) await supabase.from('notification_log').delete().eq('ref_key', refKey)
     }
   }
@@ -251,211 +211,3 @@ Deno.serve(async (req: Request) => {
     headers: { 'Content-Type': 'application/json' },
   })
 })
-
-// ── Email HTML ────────────────────────────────────────────────────────────────
-
-interface ReminderItem {
-  name: string
-  amount: number
-  domain?: string | null
-  category: { name: string; color: string; bg_color: string; icon: string | null } | null
-}
-
-function brandWordmark(siteUrl: string, light = true) {
-  const main  = light ? 'rgba(255,255,255,0.95)' : '#0E2A52'
-  const magic = light ? '#F8C945' : '#1B6DD4'
-  return `<table cellpadding="0" cellspacing="0" role="presentation" style="margin:0 auto">
-    <tr>
-      <td style="vertical-align:middle;padding-right:8px">
-        <img src="${siteUrl}/bolsillo-magico-icono-invertido.png" width="32" height="32" alt="Bolsillo Mágico" style="width:32px;height:32px;border-radius:8px;display:block">
-      </td>
-      <td style="vertical-align:middle">
-        <span style="font-family:Fredoka,system-ui,sans-serif;font-size:18px;font-weight:600;letter-spacing:0.3px;line-height:1">
-          <span style="color:${main}">Bolsillo </span><span style="color:${magic}">Mágico</span>
-        </span>
-      </td>
-    </tr>
-  </table>`
-}
-
-function reminderEmailHtml({
-  type,
-  displayName,
-  items,
-  totalAmount,
-  targetDate,
-  siteUrl,
-}: {
-  type: 'due' | 'overdue'
-  displayName: string
-  items: ReminderItem[]
-  totalAmount: number
-  targetDate: string
-  siteUrl: string
-}) {
-  const fmt = (n: number) => '$' + Math.abs(n).toLocaleString('es-CL', { maximumFractionDigits: 0 })
-  const isDue    = type === 'due'
-  const accent   = isDue ? '#F59E0B' : '#EF5B52'
-  const cardBg   = isDue ? '#FFF8E8' : '#FFF4F3'
-  const cardBdr  = isDue ? '#FBE6B5' : '#FAD3CF'
-  const title    = isDue
-    ? (items.length === 1 ? 'Recordatorio de cobro' : `${items.length} cobros se acercan`)
-    : (items.length === 1 ? 'Tienes un pago atrasado' : `${items.length} pagos atrasados`)
-
-  const [y, m, d] = targetDate.split('-').map(Number)
-  const dateLabel = new Date(y, m - 1, d).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })
-  const subtitle  = isDue
-    ? `Se cobra${items.length > 1 ? 'n' : ''} hoy, ${dateLabel}. Ten el saldo listo.`
-    : `Venc${items.length === 1 ? 'ió' : 'ieron'} el ${dateLabel} y aún no aparece${items.length === 1 ? '' : 'n'} en tu historial.`
-
-  const ctaLabel = isDue ? 'Ver mis recurrentes' : 'Registrar pago ahora'
-
-  const itemRows = items.map((item, i) => {
-    const cat      = item.category
-    const catColor = cat?.color ?? '#94A3B8'
-    const catBg    = cat?.bg_color ?? '#F1F5F9'
-    const catName  = cat?.name ?? 'Sin categoría'
-    const domain   = item.domain
-
-    // Avatar del servicio: logo de marca si hay domain, sino emoji/punto de categoría
-    const avatarHtml = domain
-      ? `<img src="https://logo.clearbit.com/${domain}" width="40" height="40" alt="${item.name}" style="width:40px;height:40px;border-radius:10px;display:block;object-fit:contain;background:${catBg}">`
-      : (() => {
-          const icon    = cat?.icon ?? null
-          const isEmoji = icon && !/^[A-Z]/.test(icon)
-          return `<div style="width:36px;height:36px;border-radius:10px;background:${catBg};text-align:center;line-height:36px;font-size:18px">
-            ${isEmoji ? icon : `<div style="width:14px;height:14px;border-radius:50%;background:${catColor};display:inline-block;vertical-align:middle"></div>`}
-          </div>`
-        })()
-
-    return `
-      <tr>
-        <td style="padding:12px 20px;${i < items.length - 1 ? 'border-bottom:1px solid #EDF2F8' : ''}">
-          <table width="100%" cellpadding="0" cellspacing="0">
-            <tr>
-              <td style="width:40px;vertical-align:middle">${avatarHtml}</td>
-              <td style="padding-left:12px;vertical-align:middle">
-                <p style="margin:0;font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:14px;font-weight:700;color:#0E2A52">${item.name}</p>
-                <p style="margin:2px 0 0;font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:12px;font-weight:500;color:#94A3B8">${catName}</p>
-              </td>
-              <td style="text-align:right;vertical-align:middle;white-space:nowrap">
-                <span style="font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:16px;font-weight:800;color:${accent};font-variant-numeric:tabular-nums">${fmt(item.amount)}</span>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>`
-  }).join('')
-
-  return `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${title} · Bolsillo Mágico</title>
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
-  <meta name="color-scheme" content="light">
-  <meta name="supported-color-schemes" content="light">
-  <style>:root { color-scheme: light; supported-color-schemes: light; }</style>
-</head>
-<body style="margin:0;padding:0;background:#E8EFF8;font-family:'Plus Jakarta Sans','Helvetica Neue',Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased">
-
-<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:#E8EFF8;padding:40px 16px">
-  <tr><td align="center">
-
-    <table width="600" cellpadding="0" cellspacing="0" role="presentation"
-      style="background:#ffffff;border-radius:24px;overflow:hidden;max-width:100%;box-shadow:0 8px 30px rgba(14,42,82,0.10)">
-
-      <!-- ENCABEZADO -->
-      <tr><td style="background:${accent};padding:36px 40px 32px;text-align:center">
-        <!-- Wordmark con logo -->
-        <div style="margin-bottom:24px">${brandWordmark(siteUrl)}</div>
-        <!-- Ícono de contexto en círculo -->
-        <table cellpadding="0" cellspacing="0" role="presentation" style="margin:0 auto 16px">
-          <tr><td style="width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,0.2);text-align:center;vertical-align:middle;font-size:26px;line-height:52px">
-            ${isDue ? '🔔' : '⏰'}
-          </td></tr>
-        </table>
-        <p style="margin:0;font-family:Fredoka,system-ui,sans-serif;font-size:22px;font-weight:600;color:#ffffff;letter-spacing:0.2px">
-          ${title}
-        </p>
-        <p style="margin:8px 0 0;font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:13px;font-weight:500;color:rgba(255,255,255,0.8)">
-          ${subtitle}
-        </p>
-      </td></tr>
-
-      <!-- CUERPO -->
-      <tr><td style="padding:32px 40px 28px">
-
-        <!-- Saludo -->
-        <p style="margin:0 0 8px;font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:20px;font-weight:700;color:#0E2A52">
-          Hola, ${displayName}
-        </p>
-        <p style="margin:0 0 24px;font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:14px;font-weight:500;color:#5B6B82;line-height:1.6">
-          ${isDue
-            ? `${items.length === 1 ? 'Este cobro' : 'Estos cobros'} aparece${items.length === 1 ? '' : 'n'} en tus recurrentes activos.`
-            : 'Regístralos para mantener tu historial al día.'}
-        </p>
-
-        <!-- Lista de ítems -->
-        <table width="100%" cellpadding="0" cellspacing="0" role="presentation"
-          style="background:${cardBg};border:1.5px solid ${cardBdr};border-radius:16px;margin-bottom:20px">
-          ${itemRows}
-        </table>
-
-        <!-- Total -->
-        <table width="100%" cellpadding="0" cellspacing="0" role="presentation"
-          style="background:#2B7CF6;border-radius:16px;margin-bottom:28px">
-          <tr><td style="padding:18px 24px;text-align:center">
-            <p style="margin:0 0 4px;font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:11px;font-weight:700;color:rgba(255,255,255,0.75);text-transform:uppercase;letter-spacing:1.5px">
-              Total ${isDue ? 'de cobros' : 'pendiente'}
-            </p>
-            <p style="margin:0;font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:30px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;font-variant-numeric:tabular-nums">
-              ${fmt(totalAmount)}
-            </p>
-          </td></tr>
-        </table>
-
-        <!-- CTA -->
-        <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
-          <tr><td style="text-align:center">
-            <a href="${siteUrl}/recurrentes"
-              style="display:inline-block;background:${accent};color:#ffffff;text-decoration:none;font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:14px;font-weight:700;padding:14px 32px;border-radius:12px;letter-spacing:0.1px">
-              ${ctaLabel}
-            </a>
-            ${!isDue ? `
-            <p style="margin:12px 0 0;font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:12px;font-weight:500;color:#94A3B8">
-              Si ya lo pagaste, recuerda registrarlo para mantener tu historial al día.
-            </p>` : ''}
-          </td></tr>
-        </table>
-
-      </td></tr>
-
-      <!-- PIE navy -->
-      <tr><td style="background:#0E2A52;padding:28px 40px">
-        <table width="100%" cellpadding="0" cellspacing="0" role="presentation">
-          <tr><td style="text-align:center;padding-bottom:16px">
-            ${brandWordmark(siteUrl)}
-          </td></tr>
-          <tr><td style="text-align:center;padding-bottom:16px">
-            <a href="${siteUrl}" style="color:#9FB5D4;text-decoration:none;font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:12px;font-weight:500;margin:0 10px">Abrir app</a>
-            <span style="color:#3D5476;font-size:12px">·</span>
-            <a href="${siteUrl}/ajustes" style="color:#9FB5D4;text-decoration:none;font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:12px;font-weight:500;margin:0 10px">Preferencias</a>
-          </td></tr>
-          <tr><td style="text-align:center;border-top:1px solid rgba(255,255,255,0.08);padding-top:16px">
-            <p style="margin:0;font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:11px;font-weight:500;color:#5E7396;line-height:1.6">
-              Recibes este recordatorio porque tienes activos los avisos de recurrentes.<br>
-              <a href="${siteUrl}/ajustes" style="color:#5E7396;text-decoration:underline">Cancelar suscripción</a>
-            </p>
-          </td></tr>
-        </table>
-      </td></tr>
-
-    </table>
-  </td></tr>
-</table>
-
-</body>
-</html>`
-}
