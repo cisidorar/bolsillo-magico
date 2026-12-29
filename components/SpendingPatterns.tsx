@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { ChevronRight } from 'lucide-react'
+import { Repeat } from 'lucide-react'
+import SignalRow, { SignalIcon } from '@/components/analisis/SignalRow'
 import { formatCLP, isEmoji } from '@/lib/utils'
 import { getCategoryIcon } from '@/lib/category-icons'
 import type { Anomaly, Merchant } from '@/lib/analysis-drivers'
@@ -31,15 +32,8 @@ export default function SpendingPatterns({
   ].filter(Boolean).join(' · ')
 
   return (
-    <details className="card p-4 lg:p-5 mb-5 group">
-      <summary className="flex items-center gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Patrones del mes</p>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--ink-2)' }}>{parts}</p>
-        </div>
-        <ChevronRight className="w-4 h-4 flex-shrink-0 transition-transform group-open:rotate-90" style={{ color: 'var(--ink-3)' }} aria-hidden />
-      </summary>
-      <div className="lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start space-y-5 lg:space-y-0 mt-3">
+    <SignalRow title="Patrones del mes" summary={parts} badge={<SignalIcon><Repeat className="w-[18px] h-[18px]" aria-hidden /></SignalIcon>}>
+      <div className="space-y-5">
       {anomalies.length > 0 && (
         <div>
           <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Compras fuera de lo normal</p>
@@ -55,12 +49,12 @@ export default function SpendingPatterns({
                 className="flex items-center gap-3 py-2 min-h-[44px] rounded-xl transition-colors hover:bg-black/5 active:bg-black/10"
               >
                 <div
-                  className="cat-icon-bg w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0"
+                  className="cat-icon-bg cat-text w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0"
                   style={{ '--cat-bg': a.category.bg_color, '--cat-color': a.category.color } as React.CSSProperties}
                 >
                   {isEmoji(a.category.icon)
                     ? <span className="text-sm leading-none">{a.category.icon}</span>
-                    : Icon ? <Icon className="w-4 h-4" style={{ color: a.category.color }} /> : null}
+                    : Icon ? <Icon className="w-4 h-4" /> : null}
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold truncate" style={{ color: 'var(--ink)' }}>{a.description}</p>
@@ -99,6 +93,6 @@ export default function SpendingPatterns({
         </div>
       )}
       </div>
-    </details>
+    </SignalRow>
   )
 }

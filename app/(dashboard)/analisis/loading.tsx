@@ -1,46 +1,58 @@
+const Block = ({ className = '', style }: { className?: string; style?: React.CSSProperties }) => (
+  <div className={`rounded-lg ${className}`} style={{ background: 'var(--surface-2)', ...style }} />
+)
+const OnHero = ({ className = '' }: { className?: string }) => (
+  <div className={`rounded-lg ${className}`} style={{ background: 'rgba(255,255,255,0.22)' }} />
+)
+
+/** Espejo de la vista Mensual: héroe + reparto, qué cambió, dos columnas. */
 export default function LoadingAnalisis() {
   return (
-    <div className="px-4 lg:px-8 pt-2 lg:pt-8 pb-8 space-y-5 animate-pulse">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="h-5 w-20 bg-gray-200 rounded-full" />
-        <div className="h-8 w-28 bg-gray-100 rounded-full" />
+    <div className="px-4 lg:px-8 pt-2 lg:pt-8 pb-8 animate-pulse" aria-busy="true" aria-label="Cargando análisis">
+      <div className="flex items-start justify-between mb-5">
+        <div className="space-y-2">
+          <Block className="h-8 w-32" />
+          <Block className="h-4 w-44" />
+        </div>
+        <Block className="h-12 w-44" />
       </div>
+      <Block className="h-11 w-full lg:w-80 mb-5" />
 
-      {/* KPI chips */}
-      <div className="grid grid-cols-3 gap-2.5">
-        {[1,2,3].map(i => (
-          <div key={i} className="rounded-3xl p-3 h-16 bg-gray-100" />
-        ))}
-      </div>
-
-      {/* Bar chart */}
-      <div className="rounded-3xl p-4 bg-white">
-        <div className="h-4 w-32 bg-gray-100 rounded-full mb-4" />
-        <div className="flex items-end gap-2 h-32">
-          {[60,80,45,90,55,70].map((h, i) => (
-            <div key={i} className="flex-1 flex flex-col items-center gap-1">
-              <div className="w-full rounded-t-lg bg-gray-100" style={{ height: h * 0.9 }} />
-              <div className="h-2.5 w-5 bg-gray-100 rounded-full" />
-            </div>
-          ))}
+      <div className="grid gap-5 mb-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="hero-gradient rounded-3xl px-5 py-5 lg:px-7 lg:py-6">
+          <OnHero className="h-4 w-44" />
+          <OnHero className="h-11 w-56 mt-3" />
+          <OnHero className="h-[150px] w-full mt-12" />
+          <OnHero className="h-9 w-72 max-w-full mt-9" />
+        </div>
+        <div className="card p-5 space-y-5">
+          <Block className="h-4 w-44" />
+          <Block className="h-7 w-32" />
+          <Block className="h-3 w-full" />
+          {[1, 2, 3].map(i => <Block key={i} className="h-10 w-full" />)}
         </div>
       </div>
 
-      {/* Category list */}
-      <div>
-        <div className="h-4 w-36 bg-gray-200 rounded-full mb-3" />
-        <div className="rounded-3xl overflow-hidden bg-white divide-gray-50">
-          {[1,2,3,4].map(i => (
-            <div key={i} className="flex items-center gap-3 px-4 py-3.5">
-              <div className="w-8 h-8 rounded-xl bg-gray-100 flex-shrink-0" />
-              <div className="flex-1 space-y-1.5">
-                <div className="h-3 bg-gray-100 rounded-full w-24" />
-                <div className="h-2 bg-gray-100 rounded-full w-full" />
-              </div>
-              <div className="h-3 bg-gray-100 rounded-full w-16" />
-            </div>
-          ))}
+      <div className="card p-4 lg:p-6 mb-5">
+        <Block className="h-4 w-48 mb-5" />
+        <div className="grid lg:grid-cols-2 gap-x-8 gap-y-4">
+          {[1, 2, 3, 4].map(i => <Block key={i} className="h-11 w-full" />)}
+        </div>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+        <div className="card p-4 lg:p-5 lg:col-start-2 lg:row-start-1 space-y-4">
+          <Block className="h-4 w-48" />
+          {[1, 2, 3, 4, 5, 6, 7].map(i => <Block key={i} className="h-11 w-full" />)}
+        </div>
+        <div className="space-y-5 lg:col-start-1 lg:row-start-1">
+          <div className="card p-4 lg:p-5 space-y-3">
+            <Block className="h-4 w-28" />
+            {[1, 2, 3].map(i => <Block key={i} className="h-11 w-full" />)}
+          </div>
+          <div className="card p-4 flex items-end gap-1.5 h-56">
+            {[90, 80, 80, 50, 70, 60].map((h, i) => <Block key={i} className="flex-1" style={{ height: `${h}%` }} />)}
+          </div>
         </div>
       </div>
     </div>

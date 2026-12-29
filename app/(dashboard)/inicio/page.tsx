@@ -3,6 +3,7 @@ import PendingTripInvites from '@/components/PendingTripInvites'
 import { createClient, getServerSession, getUserAccess } from '@/lib/supabase/server'
 import { formatCLP, monthName, pct, isEmoji, currentStatementRange, lastClosedStatementRange, lastDueStatementRange, billingPeriod, billingPeriodRange, getNowChile, lastBusinessDay, statementDueDate, daysBetween } from '@/lib/utils'
 import { intervalDueDate, projectedIntervalDate } from '@/lib/recurring-due'
+import { fixedStillDue, projectMonthEnd } from '@/lib/month-projection'
 import { getCategoryIcon } from '@/lib/category-icons'
 import {
   CreditCard, Calendar, Sun, Moon, AlertTriangle,
@@ -333,8 +334,6 @@ export default async function DashboardPage() {
   const daysInMonth   = periodDays
   const daysRemaining = periodDays - periodDayNumber
   const dailyAvg      = daysElapsed > 0 && total > 0 ? Math.round(total / daysElapsed) : 0
-  const projection    = dailyAvg > 0 ? Math.round(dailyAvg * daysInMonth) : 0
-  const projOverBudget = budgetAmount && projection > budgetAmount ? projection - budgetAmount : null
 
   // Labels del período para el hero
   const fmtShort = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'short' }).replace('.', '')
@@ -612,6 +611,19 @@ export default async function DashboardPage() {
   ].sort((x, y) => x.day - y.day)
   const upcomingChargesAmount = upcomingItems.reduce((s, i) => s + i.amount, 0)
 
+  // Misma proyección que /analisis (lib/month-projection.ts)
+  const recurringSpent = typedExpenses.reduce((s, e) => s + (e.recurring_expense_id ? e.amount : 0), 0)
+  const projection = total > 0
+    ? projectMonthEnd({
+        variableSpent: total - recurringSpent,
+        recurringSpent,
+        stillDue: fixedStillDue((recurring ?? []) as RecurringExpense[], allRecurringExpenses ?? [], paidThisMonthSet, dateStr),
+        day: daysElapsed,
+        daysInPeriod: daysInMonth,
+      })
+    : null
+  const projOverBudget = budgetAmount && projection !== null && projection > budgetAmount ? projection - budgetAmount : null
+
   const monthLabelForBar = `${monthName(month)} ${year}`
   const usedPct    = Math.min(100, progressPct)
   const pendingPct = budgetAmount
@@ -886,7 +898,7 @@ export default async function DashboardPage() {
                       />
                     </p>
                     <p className="text-sm font-bold mt-1 tabular-nums" style={{ color: 'white' }}>
-                      {formatCLP(projection)}
+                      {projection !== null ? formatCLP(projection) : '—'}
                     </p>
                   </div>
                   <div className="w-px h-8 flex-shrink-0" style={{ background: 'rgba(255,255,255,0.14)' }} />
@@ -1235,7 +1247,7 @@ export default async function DashboardPage() {
                     </p>
                     <p className="text-base font-extrabold tabular-nums"
                       style={{ color: 'white' }}>
-                      {formatCLP(projection)}
+                      {projection !== null ? formatCLP(projection) : '—'}
                     </p>
                   </div>
                 </div>

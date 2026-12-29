@@ -23,12 +23,12 @@ function Row({ d, maxAbs, month, year }: { d: CategoryDriver; maxAbs: number; mo
       className="flex items-center gap-3 py-2 min-h-[44px] rounded-xl transition-colors hover:bg-black/5 active:bg-black/10"
     >
       <div
-        className="cat-icon-bg w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0"
+        className="cat-icon-bg cat-text w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0"
         style={{ '--cat-bg': d.bg_color, '--cat-color': d.color } as React.CSSProperties}
       >
         {isEmoji(d.icon)
           ? <span className="text-sm leading-none">{d.icon}</span>
-          : Icon ? <Icon className="w-4 h-4" style={{ color: d.color }} /> : null}
+          : Icon ? <Icon className="w-4 h-4" /> : null}
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-baseline justify-between gap-2">
@@ -44,11 +44,11 @@ function Row({ d, maxAbs, month, year }: { d: CategoryDriver; maxAbs: number; mo
         </div>
         <div className="h-1.5 rounded-full overflow-hidden mt-1.5" style={{ background: 'var(--surface-2)' }}>
           <div
-            className="h-full rounded-full"
-            style={{ width: `${Math.max(4, Math.round((Math.abs(d.delta) / maxAbs) * 100))}%`, background: d.color }}
+            className="cat-bar h-full rounded-full"
+            style={{ width: `${Math.max(4, Math.round((Math.abs(d.delta) / maxAbs) * 100))}%`, '--cat-color': d.color } as React.CSSProperties}
           />
         </div>
-        <p className="text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-2)' }}>
+        <p className="text-xs mt-1 tabular-nums" style={{ color: 'var(--ink-2)' }}>
           {formatCLP(d.prevTotal)} → {formatCLP(d.total)}
           {d.deltaPct !== null ? ` · ${d.deltaPct > 0 ? '+' : ''}${d.deltaPct}%` : ' · nueva este mes'}
         </p>
@@ -70,17 +70,17 @@ export default function CategoryDrivers({ drivers, prevLabel, prevTotal, partial
   const netPct = Math.round((netDelta / prevTotal) * 100)
 
   return (
-    <div className="card p-4 lg:p-6 mb-5">
+    <div className="card p-4 lg:p-5 mb-5">
       <div className="flex items-start justify-between gap-3 mb-1">
         <div className="min-w-0">
-          <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Qué cambió vs. {prevLabel}</p>
-          <p className="text-[11px] mt-0.5" style={{ color: 'var(--ink-2)' }}>
+          <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Qué cambió desde {prevLabel.toLowerCase()}</p>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--ink-2)' }}>
             {partial ? 'Comparado hasta el mismo día de cada mes' : 'Mes completo contra mes completo'}
           </p>
         </div>
         <p className="text-sm font-extrabold tabular-nums whitespace-nowrap text-right" style={{ color: 'var(--ink)' }}>
           {netDelta > 0 ? '+' : netDelta < 0 ? '−' : ''}{formatCLP(Math.abs(netDelta))}
-          <span className="block text-[11px] font-semibold" style={{ color: 'var(--ink-2)' }}>
+          <span className="block text-xs font-semibold" style={{ color: 'var(--ink-2)' }}>
             {netPct > 0 ? '+' : ''}{netPct}%
           </span>
         </p>
@@ -92,13 +92,13 @@ export default function CategoryDrivers({ drivers, prevLabel, prevTotal, partial
       <div className="lg:grid lg:grid-cols-2 lg:gap-x-8">
         {up.length > 0 && (
           <div>
-            <p className="text-[11px] font-semibold mt-2 mb-1" style={{ color: 'var(--ink-2)' }}>Subieron</p>
+            <p className="text-xs font-semibold mt-2 mb-1" style={{ color: 'var(--ink-2)' }}>Subieron</p>
             {up.map(d => <Row key={d.id} d={d} maxAbs={maxAbs} month={month} year={year} />)}
           </div>
         )}
         {down.length > 0 && (
           <div>
-            <p className="text-[11px] font-semibold mt-2 mb-1" style={{ color: 'var(--ink-2)' }}>Bajaron</p>
+            <p className="text-xs font-semibold mt-2 mb-1" style={{ color: 'var(--ink-2)' }}>Bajaron</p>
             {down.map(d => <Row key={d.id} d={d} maxAbs={maxAbs} month={month} year={year} />)}
           </div>
         )}

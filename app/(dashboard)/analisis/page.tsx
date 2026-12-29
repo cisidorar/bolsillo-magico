@@ -22,6 +22,12 @@ import RealPesosToggle from '@/components/RealPesosToggle'
 import WeekdayBreakdown from '@/components/WeekdayBreakdown'
 import CategoryDrivers from '@/components/CategoryDrivers'
 import SpendingPatterns from '@/components/SpendingPatterns'
+import MonthHero from '@/components/analisis/MonthHero'
+import SalarySplitCard from '@/components/analisis/SalarySplitCard'
+import CategoryBudgetList, { type CategoryBudgetRow } from '@/components/analisis/CategoryBudgetList'
+import SignalRow, { SignalIcon } from '@/components/analisis/SignalRow'
+import { cumulativeByDay } from '@/lib/month-curve'
+import { fixedStillDue, projectMonthEnd, type ProjectionRecurring } from '@/lib/month-projection'
 import TrendInsights from '@/components/TrendInsights'
 import AnnualFlow from '@/components/AnnualFlow'
 import PatrimonioHighlights from '@/components/PatrimonioHighlights'
@@ -85,7 +91,7 @@ export default async function AnalisisPage({
   const rateEndD    = new Date(now.getFullYear(), now.getMonth() + 1, 1)
   const rateEnd     = `${rateEndD.getFullYear()}-${String(rateEndD.getMonth() + 1).padStart(2, '0')}-01`
 
-  const [{ data: expensesAll }, { data: categoryBudgets }, { data: anualExpensesRaw }, { data: prevYearExpensesRaw }, { data: incomeRow }, { data: prevIncomeRow }, { data: monthBudgetRows }, { data: aiInsightsRaw }, { data: incomes12Raw }, { data: expenses12Raw }, { data: savingsRaw }, { data: recurringRaw }, { data: depositsRaw }, { data: profileRow }, { data: usdDepositsRaw }, { data: monthReviewRaw }] = await Promise.all([
+  const [{ data: expensesAll }, { data: categoryBudgets }, { data: anualExpensesRaw }, { data: prevYearExpensesRaw }, { data: incomeRow }, { data: prevIncomeRow }, { data: monthBudgetRows }, { data: aiInsightsRaw }, { data: incomes12Raw }, { data: expenses12Raw }, { data: savingsRaw }, { data: recurringRaw }, { data: depositsRaw }, { data: profileRow }, { data: usdDepositsRaw }, { data: monthReviewRaw }, { data: recurringHistoryRaw }] = await Promise.all([
     supabase
       .from('expenses')
       .select('*, category:categories(*), payment_method:payment_methods(*)')
@@ -156,7 +162,7 @@ export default async function AnalisisPage({
     // consciente del calendario (id: para saber si ya se registró este mes)
     supabase
       .from('recurring_expenses')
-      .select('id, amount, billing_month, total_installments, paid_installments')
+      .select('id, amount, billing_month, interval_months, total_installments, paid_installments, created_at')
       .eq('user_id', user!.id)
       .eq('is_active', true),
     // Todos los depósitos a plazo (Cas: "que se vea también el DAP" en el
@@ -189,6 +195,12 @@ export default async function AnalisisPage({
       .eq('type', 'month_review')
       .eq('status', 'active')
       .maybeSingle(),
+    // Todo lo registrado desde recurrentes: cuotas pagadas y último pago de los "cada N meses"
+    supabase
+      .from('expenses')
+      .select('recurring_expense_id, date')
+      .eq('user_id', user!.id)
+      .not('recurring_expense_id', 'is', null),
   ])
 
   // Gastos de viajes compartidos (shared_expense_id): se pueden ocultar con el chip "Sin viajes"
@@ -522,29 +534,20 @@ export default async function AnalisisPage({
   // primera quincena — el fijo se cuenta como si se repitiera cada día. Ahora
   // solo se prorratea el gasto VARIABLE; los fijos (ya pagados este mes o los
   // que aún faltan por pagar) se suman una sola vez, con su monto real.
-  type RecurringLite = { id: string; amount: number; billing_month: number | null; total_installments: number | null; paid_installments: number }
+  type RecurringLite = ProjectionRecurring & { paid_installments: number }
   const activeRecurring = (recurringRaw ?? []) as RecurringLite[]
   const postedRecurringIds = new Set(
     selectedExpenses.filter(e => e.recurring_expense_id).map(e => e.recurring_expense_id as string)
   )
   const recurringSpentSoFar = selectedExpenses.reduce((s, e) => s + (e.recurring_expense_id ? e.amount : 0), 0)
   const variableSpentSoFar  = totalSelected - recurringSpentSoFar
-  // Fijos de ESTE mes que aún no se han registrado como gasto (cuotas vigentes,
-  // anuales de este mes, indefinidos) — para no prorratearlos ni omitirlos.
-  let fixedStillDueThisMonth = 0
-  for (const r of activeRecurring) {
-    if (postedRecurringIds.has(r.id)) continue   // ya registrado este mes, ya está en recurringSpentSoFar
-    if (r.total_installments !== null) {
-      if (Math.max(0, r.total_installments - r.paid_installments) > 0) fixedStillDueThisMonth += r.amount
-    } else if (r.billing_month !== null) {
-      if (r.billing_month === month) fixedStillDueThisMonth += r.amount
-    } else {
-      fixedStillDueThisMonth += r.amount
-    }
-  }
+  // Misma proyección que /inicio (lib/month-projection.ts)
+  const fixedStillDueThisMonth = isCurrentMonth
+    ? fixedStillDue(activeRecurring, recurringHistoryRaw ?? [], postedRecurringIds, getNowChile().dateStr)
+    : 0
 
-  const projection = isCurrentMonth && now.getDate() > 3
-    ? Math.round((variableSpentSoFar / now.getDate()) * daysInMonth) + recurringSpentSoFar + fixedStillDueThisMonth
+  const projection = isCurrentMonth
+    ? projectMonthEnd({ variableSpent: variableSpentSoFar, recurringSpent: recurringSpentSoFar, stillDue: fixedStillDueThisMonth, day: now.getDate(), daysInPeriod: daysInMonth })
     : null
   // Projection without the biggest single purchase (to detect one-off distortion).
   // Si la compra top es en sí un recurrente, ya se cuenta entero (no prorrateado)
@@ -1040,6 +1043,28 @@ export default async function AnalisisPage({
 
   const prevMonthName = monthName(month === 1 ? 12 : month - 1)
 
+  const capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+
+  const categoryRows: CategoryBudgetRow[] = catSummary.map(c => {
+    const limit = catBudgetMap.get(c.id) || null
+    const recurringAmt = recurringByCat[c.id] ?? 0
+    const usedPct = limit ? Math.round((c.total / limit) * 100) : null
+    // Ritmo: ya usaste bastante más del límite de lo que "toca" a hoy
+    const paceHigh = pace !== null && usedPct !== null && usedPct <= 100 && usedPct - pace.expectedPct >= 20 && now.getDate() >= 5
+    // vs. lo habitual de esta categoría (promedio de meses previos)
+    const base = catBaseline[c.id]
+    const expected = base ? base.avg * monthFraction : 0
+    const aboveBase = expected > 0 && (!isCurrentMonth || now.getDate() >= 7) && c.total >= expected * 1.8 && c.total - expected >= 20000
+    return {
+      ...c,
+      limit,
+      allRecurring: recurringAmt > 0 && recurringAmt >= c.total,
+      note: paceHigh ? `${usedPct}% usado, va el ${pace!.expectedPct}% del mes`
+        : aboveBase ? `${(Math.round((c.total / expected) * 10) / 10).toLocaleString('es-CL')}× tu promedio`
+        : null,
+    }
+  })
+
   return (
     <div className="px-4 lg:px-8 pt-2 lg:pt-8 pb-8">
 
@@ -1064,7 +1089,7 @@ export default async function AnalisisPage({
             <p className="text-sm mt-0.5" style={{ color: 'var(--ink-3)' }}>Ahorro, respaldo, compromisos y proyección</p>
           )}
           {!isAnual && !isPatrimonio && totalSelected > 0 && (
-            <p className="text-sm mt-0.5" style={{ color: 'var(--ink-3)' }}>{selectedExpenses.length} gasto{selectedExpenses.length !== 1 ? 's' : ''} · {daysElapsed} días registrados</p>
+            <p className="text-sm mt-0.5" style={{ color: 'var(--ink-3)' }}>{selectedExpenses.length} gasto{selectedExpenses.length !== 1 ? 's' : ''} en {daysElapsed} días</p>
           )}
         </div>
         {isAnual ? (
@@ -1125,28 +1150,31 @@ export default async function AnalisisPage({
       </div>
 
       {/* Toggle */}
-      <div className="view-toggle-wrap flex items-center gap-1.5 rounded-xl p-1 mb-5">
+      <div className="view-toggle-wrap flex lg:w-fit items-center gap-1 rounded-xl p-1 mb-5">
         <Link
           href={`/analisis?month=${month}&year=${year}`}
-          className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+          aria-current={!isAnual && !isPatrimonio ? 'page' : undefined}
+          className={`flex-1 lg:flex-none lg:px-4 flex items-center justify-center gap-1.5 min-h-[40px] lg:min-h-[36px] rounded-lg text-xs font-semibold transition-colors ${
             !isAnual && !isPatrimonio ? 'view-toggle-active-purchase' : 'view-toggle-btn'
           }`}
         >
-          <ShoppingCart className="w-3.5 h-3.5" />
+          <CalendarDays className="w-3.5 h-3.5" />
           Mensual
         </Link>
-<Link
+        <Link
           href={`/analisis?year=${year}&view=anual`}
-          className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+          aria-current={isAnual ? 'page' : undefined}
+          className={`flex-1 lg:flex-none lg:px-4 flex items-center justify-center gap-1.5 min-h-[40px] lg:min-h-[36px] rounded-lg text-xs font-semibold transition-colors ${
             isAnual ? 'view-toggle-active-purchase' : 'view-toggle-btn'
           }`}
         >
-          <CalendarDays className="w-3.5 h-3.5" />
+          <BarChart2 className="w-3.5 h-3.5" />
           Anual
         </Link>
         <Link
           href={`/analisis?view=patrimonio`}
-          className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+          aria-current={isPatrimonio ? 'page' : undefined}
+          className={`flex-1 lg:flex-none lg:px-4 flex items-center justify-center gap-1.5 min-h-[40px] lg:min-h-[36px] rounded-lg text-xs font-semibold transition-colors ${
             isPatrimonio ? 'view-toggle-active-purchase' : 'view-toggle-btn'
           }`}
         >
@@ -2046,150 +2074,57 @@ export default async function AnalisisPage({
       {!isAnual && !isPatrimonio && (() => {
         return (
           <>
-        {/* ── R1: Hero — Flujo del mes absorbe los KPIs ───────────────────────── */}
-        {/* ── Flujo del mes: sueldo → gastado / invertido / líquido (A1/A2) ───── */}
-        {(totalSelected > 0 || investedThisMonth > 0 || prevMonthIncome > 0) && (() => {
-          const spent   = totalSelected
-          const invest  = investedThisMonth
-          const liquidPos = liquidReal !== null ? Math.max(liquidReal, 0) : 0
-          const base    = prevMonthIncome > 0 ? prevMonthIncome : (spent + invest + liquidPos) || 1
-          const spentPct  = Math.min(100, Math.round((spent  / base) * 100))
-          const investPct = Math.min(100 - spentPct, Math.round((invest / base) * 100))
-          const liquidPct = Math.max(0, 100 - spentPct - investPct)
-          return (
-            <div className="card p-4 lg:p-6 mb-5">
-              <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-                <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Flujo del mes</p>
-                <InvestGoalEditor userId={user!.id} goal={monthlyInvestGoal} compact />
-              </div>
-
-              {/* Cierre proyectado: la respuesta a "¿cómo voy?" antes de las cifras */}
-              {isCurrentMonth && projection !== null && (
-                <div className="mb-4">
-                  <p className="text-[11px] font-semibold" style={{ color: 'var(--ink-2)' }}>Al ritmo actual cerrarás en</p>
-                  <div className="flex items-baseline gap-x-3 gap-y-1 flex-wrap">
-                    <p className="text-2xl lg:text-3xl font-extrabold tabular-nums leading-tight" style={{ color: 'var(--ink)' }}>{formatCLP(projection)}</p>
-                    {pace?.gap != null && (
-                      pace.gap > 0 ? (
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums" style={{ background: 'rgba(255,194,60,0.15)', color: 'var(--gold-ink)' }}>
-                          {formatCLP(pace.gap)} sobre tu presupuesto
-                        </span>
-                      ) : (
-                        <span className="text-xs font-semibold tabular-nums" style={{ color: 'var(--mint-ink)' }}>
-                          {formatCLP(Math.abs(pace.gap))} bajo tu presupuesto
-                        </span>
-                      )
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Ritmo del mes: cierre proyectado, margen diario y fijo vs. variable */}
-              {totalSelected > 0 && (
-                <div className="mb-6">
-                  {isCurrentMonth && projection !== null && pace && (
-                    <>
-                      {globalBudget !== null && pace.budgetUsedPct !== null && (
-                        <div>
-                          <div
-                            className="relative h-2 rounded-full"
-                            style={{ background: 'var(--surface-2)' }}
-                            role="img"
-                            aria-label={`Llevas ${pace.budgetUsedPct}% del presupuesto y va el ${pace.expectedPct}% del mes`}
-                          >
-                            <div
-                              className="h-full rounded-full"
-                              style={{
-                                width: `${Math.min(100, pace.budgetUsedPct)}%`,
-                                background: pace.budgetUsedPct > pace.expectedPct + 10 ? 'var(--gold)' : 'var(--primary)',
-                              }}
-                            />
-                            <div
-                              className="absolute -top-1 -bottom-1 w-0.5 rounded-full"
-                              style={{ left: `${pace.expectedPct}%`, background: 'var(--ink)' }}
-                            />
-                          </div>
-                          <div className="flex justify-between mt-1.5 text-[11px] tabular-nums" style={{ color: 'var(--ink-2)' }}>
-                            <span>{pace.budgetUsedPct}% del presupuesto usado</span>
-                            <span>va el {pace.expectedPct}% del mes</span>
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  )}
-                  <p className="text-[11px] mt-3 tabular-nums" style={{ color: 'var(--ink-2)' }}>
-                    {isCurrentMonth && pace?.allowancePerDay != null && <>Margen {formatCLP(pace.allowancePerDay)}/día · </>}
-                    Fijo {formatCLP(recurringSpentSoFar + (isCurrentMonth ? fixedStillDueThisMonth : 0))} · Variable {formatCLP(variableSpentSoFar)}
-                  </p>
-                </div>
-              )}
-
-
-              <p className="text-[11px] font-semibold mb-1.5" style={{ color: 'var(--ink-2)' }}>Cómo se repartió tu sueldo</p>
-              <div className="h-3 rounded-full overflow-hidden flex mb-4" style={{ background: 'var(--surface-2)' }}>
-                {spentPct > 0 && <div style={{ width: `${spentPct}%`, background: '#FF6F61' }} />}
-                {investPct > 0 && <div style={{ width: `${investPct}%`, background: '#1FBE8D' }} />}
-                {liquidPct > 0 && <div style={{ width: `${liquidPct}%`, background: '#4D93FF' }} />}
-              </div>
-
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                {/* R1: el sueldo que financió el mes vive acá (antes era una KPI card aparte) */}
-                <div>
-                  <p className="text-[11px] font-semibold mb-0.5" style={{ color: 'var(--ink-2)' }}>Sueldo de {prevMonthName}</p>
-                  <IncomeEditor
-                    userId={user!.id}
-                    month={prevMonth}
-                    year={prevYear}
-                    amount={prevMonthIncome > 0 ? prevMonthIncome : null}
-                    description={(prevIncomeRow as any)?.description ?? null}
-                    compact
-                  />
-                </div>
-                <div>
-                  <p className="text-[10px] font-semibold flex items-center gap-1" style={{ color: 'var(--coral-ink)' }}>
-                    <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ background: '#FF6F61' }} /> Gastado
-                  </p>
-                  <p className="text-sm lg:text-base font-extrabold tabular-nums mt-0.5" style={{ color: 'var(--ink)' }}>
-                    {formatCLP(spent)}
-                    {delta !== null && (
-                      <span className="text-[10px] font-bold ml-1.5" style={{ color: delta > 0 ? 'var(--coral-ink)' : 'var(--mint-ink)' }}>
-                        {delta > 0 ? '↑' : '↓'}{Math.abs(delta)}%
-                      </span>
-                    )}
-                  </p>
-                  <p className="text-[11px] mt-0.5 leading-snug" style={{ color: 'var(--ink-2)' }}>vs. {prevMonthName} · {formatCLP(dailyAvg)}/día</p>
-                </div>
-                <div>
-                  <p className="text-[10px] font-semibold flex items-center gap-1" style={{ color: 'var(--mint-ink)' }}>
-                    <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ background: '#1FBE8D' }} /> Invertido
-                  </p>
-                  <p className="text-sm lg:text-base font-extrabold tabular-nums mt-0.5" style={{ color: 'var(--ink)' }}>{formatCLP(invest)}</p>
-                  {monthlyInvestGoal !== null && monthlyInvestGoal > 0 ? (
-                    <p className="text-[11px] mt-0.5 leading-snug" style={{ color: goalMet ? 'var(--mint-ink)' : 'var(--ink-2)' }}>
-                      {goalMet
-                        ? `Meta cumplida${investStreak > 0 ? ` · ${investStreak + 1} meses seguidos` : ''}`
-                        : `Faltan ${formatCLP(Math.max(0, monthlyInvestGoal - invest))} para tu meta`}
-                    </p>
-                  ) : (
-                    <p className="text-[11px] mt-0.5 leading-snug" style={{ color: 'var(--ink-2)' }}>Define una meta arriba para trackear cumplimiento</p>
-                  )}
-                </div>
-                <div>
-                  <p className="text-[10px] font-semibold flex items-center gap-1" style={{ color: '#4D93FF' }}>
-                    <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ background: '#4D93FF' }} /> Líquido
-                  </p>
-                  {liquidReal !== null
-                    ? <p className="text-sm lg:text-base font-extrabold tabular-nums mt-0.5" style={{ color: liquidReal >= 0 ? 'var(--ink)' : 'var(--coral-ink)' }}>
-                        {liquidReal < 0 ? '-' : ''}{formatCLP(Math.abs(liquidReal))}
-                      </p>
-                    : <p className="text-sm lg:text-base font-semibold mt-0.5" style={{ color: 'var(--ink-2)' }}>—</p>
-                  }
-                </div>
-              </div>
-
-            </div>
-          )
-        })()}
+        {/* ── Héroe: cómo va a cerrar el mes · al lado, en qué se fue el sueldo ── */}
+        {(totalSelected > 0 || investedThisMonth > 0 || prevMonthIncome > 0) && (
+          <div className={`mb-5 grid gap-5 ${totalSelected > 0 ? 'lg:grid-cols-[minmax(0,1fr)_340px]' : ''}`}>
+            {totalSelected > 0 && (
+              <MonthHero
+                key={selectedKey}
+                monthLabel={capitalize(monthName(month))}
+                prevLabel={capitalize(prevMonthName)}
+                isCurrentMonth={isCurrentMonth}
+                daysInMonth={daysInMonth}
+                spent={totalSelected}
+                curve={cumulativeByDay(selectedExpenses, daysElapsed)}
+                prevCurve={rawPrevExpenses.length > 0 ? cumulativeByDay(rawPrevExpenses, new Date(prevMonthYear, prevMonthNum, 0).getDate()) : []}
+                // Mes cerrado: solo su propio presupuesto, nunca el de otro mes
+                budget={isCurrentMonth ? globalBudget : thisMonthBudgetRow?.amount ?? null}
+                projection={projection}
+                allowancePerDay={pace?.allowancePerDay ?? null}
+                fixed={recurringSpentSoFar + (isCurrentMonth ? fixedStillDueThisMonth : 0)}
+                variable={variableSpentSoFar}
+                dailyAvg={dailyAvg}
+                delta={delta}
+              />
+            )}
+            <SalarySplitCard
+              incomeLabel={`Sueldo de ${prevMonthName.toLowerCase()}`}
+              incomeSlot={
+                <IncomeEditor
+                  userId={user!.id}
+                  month={prevMonth}
+                  year={prevYear}
+                  amount={prevMonthIncome > 0 ? prevMonthIncome : null}
+                  description={(prevIncomeRow as any)?.description ?? null}
+                  compact
+                />
+              }
+              goalSlot={<InvestGoalEditor userId={user!.id} goal={monthlyInvestGoal} compact />}
+              income={prevMonthIncome}
+              spent={totalSelected}
+              invested={investedThisMonth}
+              liquid={liquidReal}
+              delta={delta}
+              prevLabel={prevMonthName.toLowerCase()}
+              goalNote={monthlyInvestGoal !== null && monthlyInvestGoal > 0 ? {
+                met: !!goalMet,
+                text: goalMet
+                  ? `Meta cumplida${investStreak > 0 ? ` · ${investStreak + 1} meses seguidos` : ''}`
+                  : `Faltan ${formatCLP(Math.max(0, monthlyInvestGoal - investedThisMonth))}`,
+              } : null}
+            />
+          </div>
+        )}
 
         {/* ── Qué cambió: categorías que explican la variación vs. mes anterior ── */}
         <CategoryDrivers
@@ -2201,7 +2136,37 @@ export default async function AnalisisPage({
           year={year}
         />
 
-        {/* ── Salud financiera: franja compacta (puntaje + señales fuera de verde) ── */}
+        {/* Trigger AI analysis in background when there are expenses */}
+        {canUseAI && totalSelected > 0 && !isAnual && <AnalyzeTrigger month={month} year={year} />}
+
+        {/* B4 — Informe de cierre de mes: solo meses ya cerrados con gastos */}
+        {canUseAI && totalSelected > 0 && !isAnual && isClosedMonth && <MonthReviewTrigger month={month} year={year} />}
+        {totalSelected > 0 && !isAnual && isClosedMonth && monthReview && (
+          <div className="mb-5">
+            <MonthReviewCard title={monthReview.title} summary={monthReview.description} />
+          </div>
+        )}
+
+        {/* ── Bottom 2-col: Tendencia + Categorías ────────────────────────────── */}
+        {totalSelected > 0 ? (
+          <>
+          <div className="lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start space-y-5 lg:space-y-0">
+
+            {/* En el teléfono va primero (es lo accionable); en escritorio ocupa sola
+                la columna derecha, a pedido de Cas. */}
+            <div className="lg:col-start-2 lg:row-start-1">
+              <CategoryBudgetList month={month} year={year} rows={categoryRows} />
+            </div>
+
+            {/* Columna izquierda: Para revisar + Tendencia + Con qué pagaste + Cuándo gastas
+                apiladas juntas (a pedido de Cas) — Categorías queda sola a la
+                derecha con todo el alto de la columna para su lista. */}
+            <div className="space-y-5 lg:col-start-1 lg:row-start-1">
+
+            {(totalSelected > 0 || anomalies.length > 0 || merchants.length > 0 || finalOportunidades.length > 0) && (
+            <section className="card p-4 lg:p-5">
+              <h2 className="text-sm font-bold mb-2" style={{ fontFamily: 'inherit', color: 'var(--ink)' }}>Para revisar</h2>
+        {/* Salud financiera: puntaje + señales fuera de verde */}
         {totalSelected > 0 && (() => {
           const projOver = projection !== null && effectiveBudget !== null && projection > effectiveBudget * 1.1 && !projInflatedByTop
           const ahorroGreen     = scoreRate !== null && scoreRate >= 10
@@ -2244,26 +2209,22 @@ export default async function AnalisisPage({
           } as const
           const greenCount = 4 - chips.length
           return (
-            <details className="card p-4 lg:p-5 mb-5 group">
-              <summary className="flex items-center gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-                <div className="relative flex-shrink-0" style={{ width: 52, height: 52 }} role="img" aria-label={`Salud financiera ${healthScore} de 100, ${healthLabel}`}>
-                  <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden>
-                    <circle cx="26" cy="26" r="22" fill="none" stroke="var(--surface-2)" strokeWidth="5" />
-                    <circle cx="26" cy="26" r="22" fill="none" stroke={healthColor} strokeWidth="5" strokeLinecap="round"
-                      strokeDasharray={`${Math.round((healthScore / 100) * 2 * Math.PI * 22)} ${Math.round(2 * Math.PI * 22)}`}
-                      transform="rotate(-90 26 26)" />
+            <SignalRow
+              title={`Salud financiera: ${healthLabel.toLowerCase()}`}
+              summary={chips.length === 0 ? 'Las 4 señales en orden' : `${chips.length} señal${chips.length > 1 ? 'es' : ''} por revisar`}
+              badge={
+                <span className="relative w-10 h-10" role="img" aria-label={`Puntaje ${healthScore} de 100`}>
+                  <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden>
+                    <circle cx="20" cy="20" r="17" fill="none" stroke="var(--surface-2)" strokeWidth="4" />
+                    <circle cx="20" cy="20" r="17" fill="none" stroke={healthColor} strokeWidth="4" strokeLinecap="round"
+                      strokeDasharray={`${Math.round((healthScore / 100) * 2 * Math.PI * 17)} ${Math.round(2 * Math.PI * 17)}`}
+                      transform="rotate(-90 20 20)" />
                   </svg>
-                  <span className="absolute inset-0 flex items-center justify-center text-sm font-extrabold tabular-nums" style={{ color: 'var(--ink)' }}>{healthScore}</span>
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Salud financiera · {healthLabel}</p>
-                  <p className="text-xs mt-0.5" style={{ color: 'var(--ink-2)' }}>
-                    {chips.length === 0 ? 'Las 4 señales en orden' : `${chips.length} señal${chips.length > 1 ? 'es' : ''} por revisar`}
-                  </p>
-                </div>
-                <ChevronRight className="w-4 h-4 flex-shrink-0 transition-transform group-open:rotate-90" style={{ color: 'var(--ink-3)' }} aria-hidden />
-              </summary>
-              <p className="text-xs mt-3 leading-relaxed" style={{ color: 'var(--ink-2)' }}>{healthSummary}</p>
+                  <span className="absolute inset-0 flex items-center justify-center text-xs font-extrabold tabular-nums" style={{ color: 'var(--ink)' }}>{healthScore}</span>
+                </span>
+              }
+            >
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>{healthSummary}</p>
               {chips.length > 0 && (
                 <div className="flex flex-wrap gap-2 mt-3">
                   {chips.map(c => {
@@ -2281,42 +2242,17 @@ export default async function AnalisisPage({
                   {greenCount === 4 ? 'Las 4 señales en orden' : `${greenCount} de 4 señales en orden`}
                 </p>
               )}
-            </details>
+            </SignalRow>
           )
         })()}
-
-        <SpendingPatterns anomalies={anomalies} merchants={merchants} prevLabel={prevMonthName} />
-
-        {/* Trigger AI analysis in background when there are expenses */}
-        {canUseAI && totalSelected > 0 && !isAnual && <AnalyzeTrigger month={month} year={year} />}
-
-        {/* B4 — Informe de cierre de mes: solo meses ya cerrados con gastos */}
-        {canUseAI && totalSelected > 0 && !isAnual && isClosedMonth && <MonthReviewTrigger month={month} year={year} />}
-        {totalSelected > 0 && !isAnual && isClosedMonth && monthReview && (
-          <div className="mb-5">
-            <MonthReviewCard title={monthReview.title} summary={monthReview.description} />
-          </div>
-        )}
-
-        {/* ── Oportunidades de mejora ── colapsada bajo el informe de cierre en meses cerrados (UX4) ── */}
-        {finalOportunidades.length > 0 && (
-          true ? (
-            <details className="card p-4 lg:p-5 mb-5 group">
-              <summary className="flex items-center gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-                <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Oportunidades de mejora</p>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: 'var(--primary-soft)', color: 'var(--primary)' }}>
-                  {finalOportunidades.length} sugerencia{finalOportunidades.length > 1 ? 's' : ''}
-                </span>
-                {hasAiInsights && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1"
-                    style={{ background: 'rgba(139,92,246,0.12)', color: '#7c3aed' }}>
-                    <Sparkles className="w-2.5 h-2.5" /> IA
-                  </span>
-                )}
-                {canUseAI && <RegenerateInsightsButton month={month} year={year} />}
-                <ChevronRight className="w-4 h-4 ml-auto transition-transform group-open:rotate-90" style={{ color: 'var(--ink-3)' }} />
-              </summary>
-              <div className="grid gap-2 lg:grid-cols-3 lg:items-stretch mt-3">
+              <SpendingPatterns anomalies={anomalies} merchants={merchants} prevLabel={prevMonthName} />
+              {finalOportunidades.length > 0 && (
+                <SignalRow
+                  title="Oportunidades de mejora"
+                  summary={`${finalOportunidades.length} sugerencia${finalOportunidades.length > 1 ? 's' : ''} de la IA`}
+                  badge={<SignalIcon><Sparkles className="w-[18px] h-[18px]" aria-hidden /></SignalIcon>}
+                >
+              <div className="grid gap-2">
                 {finalOportunidades.map((op, i) => (
                   <div key={i} className="rounded-2xl px-3 py-3 flex flex-col gap-2.5" style={{ background: 'var(--surface-2)' }}>
                     <div className="flex items-center gap-2.5">
@@ -2334,72 +2270,23 @@ export default async function AnalisisPage({
                         label={op.cta}
                       />
                     ) : (
-                      <Link href={op.href} className="text-xs font-semibold flex items-center gap-1" style={{ color: 'var(--primary)' }}>
+                      <Link href={op.href} className="text-xs font-semibold flex items-center gap-1" style={{ color: 'var(--primary-text)' }}>
                         {op.cta} <ArrowRight className="w-3 h-3" />
                       </Link>
                     )}
                   </div>
                 ))}
               </div>
-            </details>
-          ) : (
-            <div className="card p-4 lg:p-5 mb-5">
-              <div className="flex items-center gap-2 mb-3">
-                <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Oportunidades de mejora</p>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: 'var(--primary-soft)', color: 'var(--primary)' }}>
-                  {finalOportunidades.length} sugerencia{finalOportunidades.length > 1 ? 's' : ''}
-                </span>
-                {hasAiInsights && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1"
-                    style={{ background: 'rgba(139,92,246,0.12)', color: '#7c3aed' }}>
-                    <Sparkles className="w-2.5 h-2.5" /> IA
-                  </span>
-                )}
-                {canUseAI && <RegenerateInsightsButton month={month} year={year} />}
-              </div>
-              <div className="grid gap-2 lg:grid-cols-3 lg:items-stretch">
-                {finalOportunidades.map((op, i) => (
-                  <div key={i} className="rounded-2xl px-3 py-3 flex flex-col gap-2.5" style={{ background: 'var(--surface-2)' }}>
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0"
-                        style={{ background: op.iconBg }}>
-                        <op.icon className="w-4 h-4" style={{ color: op.iconColor }} />
-                      </div>
-                      <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>{op.title}</p>
-                    </div>
-                    <p className="text-xs leading-relaxed flex-1" style={{ color: 'var(--ink-2)' }}>{op.body}</p>
-                    {op.markExceptional ? (
-                      <MarkExceptionalButton
-                        insightId={op.markExceptional.insightId}
-                        expenseIds={op.markExceptional.expenseIds}
-                        label={op.cta}
-                      />
-                    ) : (
-                      <Link href={op.href} className="text-xs font-semibold flex items-center gap-1" style={{ color: 'var(--primary)' }}>
-                        {op.cta} <ArrowRight className="w-3 h-3" />
-                      </Link>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )
-        )}
-
-        {/* ── Bottom 2-col: Tendencia + Categorías ────────────────────────────── */}
-        {totalSelected > 0 ? (
-          <>
-          <div className="lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start space-y-5 lg:space-y-0">
-
-            {/* Columna izquierda: Tendencia + Con qué pagaste + Cuándo gastas
-                apiladas juntas (a pedido de Cas) — Categorías queda sola a la
-                derecha con todo el alto de la columna para su lista. */}
-            <div className="space-y-5">
+              {canUseAI && <div className="mt-2"><RegenerateInsightsButton month={month} year={year} /></div>}
+                </SignalRow>
+              )}
+            </section>
+            )}
 
             {/* Tendencia 6 meses */}
-            <div className="card p-4">
+            <div className="card p-4 lg:p-5">
               <div className="flex items-center justify-between mb-1">
-                <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Tendencia 6 meses</p>
+                <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Últimos 6 meses</p>
                 {monthData.length >= 2 && (
                   <span className="text-xs capitalize" style={{ color: 'var(--ink-3)' }}>
                     {monthData[0].label} – {monthData[monthData.length - 1].label}
@@ -2417,7 +2304,7 @@ export default async function AnalisisPage({
                     {/* Promedio label */}
                     <div className="flex items-center gap-1.5 mb-3">
                       <span className="inline-block w-5 border-t-2 border-dashed flex-shrink-0" style={{ borderColor: '#4D93FF' }} />
-                      <p className="text-[10px] font-semibold" style={{ color: 'var(--ink-3)' }}>
+                      <p className="text-xs" style={{ color: 'var(--ink-2)' }}>
                         Promedio {avgLabel}/mes · meses completos
                       </p>
                     </div>
@@ -2442,21 +2329,21 @@ export default async function AnalisisPage({
                             <Link key={m.key} href={`/analisis?month=${mMonth}&year=${mYear}`}
                               aria-current={isSelected ? 'page' : undefined}
                               aria-label={`${m.label} ${mYear}: ${formatCLP(m.total)}${avg > 0 && m.total > 0 ? `, ${m.total >= avg ? Math.round(((m.total - avg) / avg) * 100) + '% sobre' : Math.round(((avg - m.total) / avg) * 100) + '% bajo'} el promedio` : ''}`}
-                              className="flex-1 flex flex-col items-center gap-0.5 group h-full justify-end">
-                              <span className="text-[9px] tabular-nums leading-none font-semibold mb-0.5 whitespace-nowrap"
-                                style={{ color: isSelected ? 'var(--primary)' : 'var(--ink-2)' }}>
+                              className="flex-1 min-w-0 flex flex-col items-center gap-0.5 group h-full justify-end">
+                              <span className="relative text-[11px] tabular-nums leading-none font-semibold mb-1 px-1 whitespace-nowrap"
+                                style={{ background: 'var(--surface)', color: isSelected ? 'var(--primary-text)' : 'var(--ink-2)' }}>
                                 {m.total > 0 && (isSelected || m.total === maxMonth) ? formatCLP(m.total) : ''}
                               </span>
                               <div
-                                className={`w-full rounded-t-xl transition-all group-active:opacity-70 ${isSelected ? 'shadow-[0_4px_14px_rgba(77,147,255,0.2)]' : ''} ${barClass}`}
+                                className={`w-full rounded-t-xl transition-all group-active:opacity-70 ${barClass}`}
                                 style={{
                                   height: barPx,
                                   ...(isSelected ? { backgroundColor: 'var(--primary)' } : {}),
                                   opacity: m.total === 0 ? 0.25 : 1,
                                 }}
                               />
-                              <span className="text-[10px] capitalize leading-none font-semibold mt-1"
-                                style={{ color: isSelected ? 'var(--primary)' : isCurrent ? '#4D8FFF' : 'var(--ink-3)' }}>
+                              <span className="text-[11px] capitalize leading-none font-semibold mt-1"
+                                style={{ color: isSelected ? 'var(--primary-text)' : 'var(--ink-2)' }}>
                                 {m.label}
                               </span>
                             </Link>
@@ -2477,7 +2364,7 @@ export default async function AnalisisPage({
               <div className="space-y-5">
 
             {/* Medios de pago */}
-            <div className="card p-4">
+            <div className="card p-4 lg:p-5">
               <div className="flex items-center justify-between mb-3">
                 <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Con qué pagaste</p>
                 <Link href="/metodos" className="text-sm font-semibold hover:opacity-70 transition-opacity" style={{ color: 'var(--primary)' }}>
@@ -2494,8 +2381,8 @@ export default async function AnalisisPage({
                   // gastos con una cuenta de débito específica.
                   const href = isCredit ? `/cuenta/${pm.id}` : pm.id ? `/historial?pm=${pm.id}` : null
                   const row = (
-                    <div className="flex items-center gap-3 rounded-2xl px-3 py-3" style={{ background: 'var(--surface-2)' }}>
-                      <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 overflow-hidden" style={{ background: 'var(--surface)' }}>
+                    <div className="flex items-center gap-3 rounded-xl px-2 -mx-2 py-2 transition-colors hover:bg-[var(--surface-2)]">
+                      <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 overflow-hidden" style={{ background: 'var(--surface-2)' }}>
                         {pm.domain
                           ? <ServiceLogo domain={pm.domain} name={pm.name} size={28} />
                           : <CreditCard className="w-4 h-4" style={{ color: 'var(--ink-3)' }} />}
@@ -2514,7 +2401,7 @@ export default async function AnalisisPage({
                     </div>
                   )
                   return href
-                    ? <Link key={pm.id} href={href} className="block transition-opacity hover:opacity-80">{row}</Link>
+                    ? <Link key={pm.id} href={href} className="block">{row}</Link>
                     : <div key={pm.id ?? 'efectivo'}>{row}</div>
                 })}
               </div>
@@ -2524,9 +2411,9 @@ export default async function AnalisisPage({
                 if (creditTotal === 0) return null
                 const creditPct = pct(creditTotal, totalSelected)
                 return (
-                  <p className="text-[11px] mt-3 px-1" style={{ color: 'var(--ink-3)' }}>
-                    El <span className="font-bold" style={{ color: 'var(--ink-2)' }}>{creditPct}%</span> de tus gastos fue con crédito:
-                    revisa "Ya comprometido" para ver cuándo lo pagarás.
+                  <p className="text-xs mt-2" style={{ color: 'var(--ink-2)' }}>
+                    El <span className="font-bold" style={{ color: 'var(--ink)' }}>{creditPct}%</span> de tus gastos fue con crédito.{' '}
+                    <Link href="/analisis?view=patrimonio" className="font-semibold underline underline-offset-2" style={{ color: 'var(--primary-text)' }}>Ver cuándo lo pagarás</Link>
                   </p>
                 )
               })()}
@@ -2538,110 +2425,6 @@ export default async function AnalisisPage({
               </div>
             </div>
 
-            </div>
-
-            {/* Categorías vs. presupuesto — header dentro de la card, como las demás */}
-            <div className="card overflow-hidden">
-              <div className="flex items-center justify-between px-4 pt-4 pb-3">
-                <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Categorías vs. presupuesto</p>
-                <div className="flex items-center gap-3 text-[10px] font-semibold" style={{ color: 'var(--ink-3)' }}>
-                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: '#1FBE8D' }} />OK</span>
-                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: '#FFC23C' }} />Cerca</span>
-                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: '#FF6F61' }} />Excedido</span>
-                </div>
-              </div>
-              <div>
-                {[...catSummary].sort((a, b) => {
-                  const overAmt = (c: typeof a) => {
-                    const l = catBudgetMap.get(c.id) ?? null
-                    const rec = recurringByCat[c.id] ?? 0
-                    return l && c.total > l && !(rec > 0 && rec >= c.total) ? c.total - l : 0
-                  }
-                  return overAmt(b) - overAmt(a) || b.total - a.total
-                }).map((c, idx) => {
-                  const limit        = catBudgetMap.get(c.id) ?? null
-                  const over         = limit ? c.total > limit : false
-                  const budgetPct    = limit ? Math.min(100, Math.round((c.total / limit) * 100)) : null
-                  const barWidth     = limit ? budgetPct! : Math.round((c.total / (catSummary[0]?.total ?? 1)) * 100)
-                  const recurringAmt  = recurringByCat[c.id] ?? 0
-                  const isAllRecurring = recurringAmt > 0 && recurringAmt >= c.total
-                  const barColor = (over && isAllRecurring) ? c.color
-                    : over ? '#FF6F61'
-                    : budgetPct !== null && budgetPct >= 80 ? '#FFC23C'
-                    : c.color
-                  const CatIcon = isEmoji(c.icon) ? null : getCategoryIcon(c.icon)
-                  // Ritmo: ya usaste bastante más del límite de lo que "toca" a hoy
-                  const paceHigh = isCurrentMonth && limit && !over && pace !== null && budgetPct !== null && budgetPct - pace.expectedPct >= 20 && now.getDate() >= 5
-                  // vs. lo habitual de esta categoría (promedio de meses previos)
-                  const base = catBaseline[c.id]
-                  const baseExpected = base ? base.avg * monthFraction : 0
-                  const aboveBase = base && (!isCurrentMonth || now.getDate() >= 7) && c.total >= baseExpected * 1.8 && c.total - baseExpected >= 20000
-                  const baseMult = base && baseExpected > 0 ? Math.round((c.total / baseExpected) * 10) / 10 : null
-                  return (
-                    <Link
-                      key={c.id}
-                      href={`/analisis/${c.id}?month=${month}&year=${year}`}
-                      className="flex flex-col px-4 py-3 transition-colors hover:bg-black/5 active:bg-black/10"
-                      style={{ borderTop: '1px solid var(--border)' }}
-                    >
-                      <div className="flex items-center gap-3 mb-2">
-                        <div className="cat-icon-bg w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0"
-                          style={{ '--cat-bg': c.bg_color, '--cat-color': c.color } as React.CSSProperties}>
-                          {isEmoji(c.icon)
-                            ? <span className="text-sm leading-none">{c.icon}</span>
-                            : CatIcon ? <CatIcon className="w-4 h-4" style={{ color: c.color }} /> : null}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <p className="text-sm font-semibold leading-tight" style={{ color: 'var(--ink)' }}>{c.name}</p>
-                            {budgetPct !== null && (
-                              <span className="text-[10px] font-bold" style={{ color: barColor }}>{budgetPct}%</span>
-                            )}
-                            {!limit && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded-full font-semibold" style={{ background: 'var(--surface-2)', color: 'var(--ink-3)' }}>
-                                Sin presupuesto · definir
-                              </span>
-                            )}
-                          </div>
-                          {over && !isAllRecurring && (
-                            <p className="text-[10px] font-semibold" style={{ color: 'var(--coral-ink)' }}>
-                              +{formatCLP(c.total - limit!)} sobre el límite
-                            </p>
-                          )}
-                          {limit && !over && (
-                            <p className="text-[10px]" style={{ color: 'var(--ink-3)' }}>quedan {formatCLP(limit - c.total)}</p>
-                          )}
-                          {!limit && (
-                            <p className="text-[10px]" style={{ color: 'var(--ink-3)' }}>
-                              {totalSelected > 0 ? `${pct(c.total, totalSelected)}% del total` : ''}
-                            </p>
-                          )}
-                          {!over && (paceHigh || aboveBase) && (
-                            <span className="inline-block mt-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full tabular-nums" style={{ background: 'rgba(255,194,60,0.15)', color: 'var(--gold-ink)' }}>
-                              {paceHigh && pace ? `${budgetPct}% usado, va el ${pace.expectedPct}% del mes` : `${baseMult?.toLocaleString('es-CL')}× tu promedio`}
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-right flex-shrink-0">
-                          <p className="text-sm font-bold tabular-nums" style={{ color: 'var(--ink)' }}>{formatCLP(c.total)}</p>
-                          {limit && <p className="text-[10px] tabular-nums" style={{ color: 'var(--ink-3)' }}>de {formatCLP(limit)}</p>}
-                        </div>
-                      </div>
-                      <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--surface-2)' }}>
-                        <div className="h-full rounded-full transition-all" style={{ width: `${barWidth}%`, background: barColor }} />
-                      </div>
-                    </Link>
-                  )
-                })}
-                {/* Acceso directo a definir límites cuando faltan */}
-                {catSummary.some(c => !catBudgetMap.get(c.id)) && (
-                  <Link href="/presupuesto"
-                    className="flex items-center justify-center gap-1.5 px-4 py-3 text-xs font-bold transition-colors hover:bg-black/5"
-                    style={{ color: 'var(--primary)', borderTop: '1px solid var(--border)' }}>
-                    Definir límites por categoría <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                )}
-              </div>
             </div>
 
           </div>

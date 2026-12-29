@@ -1,4 +1,5 @@
 import { formatCLP } from '@/lib/utils'
+import { SPLIT_COLORS } from '@/components/analisis/SalarySplitCard'
 
 /**
  * "Tu año en números": ingresos registrados, gasto, aporte a inversión y lo que
@@ -25,9 +26,9 @@ export default function AnnualFlow({
 
   const cells: { label: string; value: string; dot: string; color?: string; hint?: string }[] = [
     { label: 'Ingresos', value: formatCLP(income), dot: 'var(--ink-3)', hint: `${incomeMonths} ${incomeMonths === 1 ? 'mes' : 'meses'} registrados` },
-    { label: 'Gastado', value: formatCLP(spent), dot: '#FF6F61', hint: `${Math.round((spent / income) * 100)}% de lo que ganaste` },
-    { label: 'Invertido', value: formatCLP(invested), dot: '#1FBE8D', hint: 'Aportes a acciones y dólares' },
-    { label: left >= 0 ? 'Queda' : 'Faltó', value: formatCLP(Math.abs(left)), dot: '#4D93FF', color: left >= 0 ? 'var(--ink)' : 'var(--coral-ink)', hint: 'Ingresos − gasto − inversión' },
+    { label: 'Gastado', value: formatCLP(spent), dot: SPLIT_COLORS.spent, hint: `${Math.round((spent / income) * 100)}% de lo que ganaste` },
+    { label: 'Invertido', value: formatCLP(invested), dot: SPLIT_COLORS.invested, hint: 'Aportes a acciones y dólares' },
+    { label: left >= 0 ? 'Queda' : 'Faltó', value: formatCLP(Math.abs(left)), dot: SPLIT_COLORS.left, color: left >= 0 ? 'var(--ink)' : 'var(--coral-ink)', hint: 'Ingresos − gasto − inversión' },
   ]
 
   return (
@@ -41,9 +42,9 @@ export default function AnnualFlow({
 
       <div className="flex h-3 rounded-full overflow-hidden mt-3" style={{ background: 'var(--surface-2)' }}
         role="img" aria-label={`Del total de ingresos, ${spentPct}% gastado, ${investPct}% invertido y ${leftPct}% restante`}>
-        {spentPct > 0 && <div style={{ width: `${spentPct}%`, background: '#FF6F61' }} />}
-        {investPct > 0 && <div style={{ width: `${investPct}%`, background: '#1FBE8D' }} />}
-        {leftPct > 0 && <div style={{ width: `${leftPct}%`, background: '#4D93FF' }} />}
+        {spentPct > 0 && <div style={{ width: `${spentPct}%`, background: SPLIT_COLORS.spent }} />}
+        {investPct > 0 && <div style={{ width: `${investPct}%`, background: SPLIT_COLORS.invested }} />}
+        {leftPct > 0 && <div style={{ width: `${leftPct}%`, background: SPLIT_COLORS.left }} />}
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-4">

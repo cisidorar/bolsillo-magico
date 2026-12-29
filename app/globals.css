@@ -365,6 +365,11 @@
 .cat-text { color: var(--cat-color, var(--primary)); }
 .dark .cat-text { color: color-mix(in srgb, var(--cat-color, var(--primary)) 60%, #ffffff) !important; }
 
+/* Barra con el color de la categoría: en oscuro se aclara igual que .cat-text
+   (un violeta o azul marino de la paleta casi no se veía sobre la tarjeta). */
+.cat-bar { background: var(--cat-color, var(--primary)); }
+.dark .cat-bar { background: color-mix(in srgb, var(--cat-color, var(--primary)) 72%, #ffffff); }
+
 /* ── Sheet chips ─────────────────────────────────────────────────────────── */
 .sheet-chip {
   background: var(--surface-2);

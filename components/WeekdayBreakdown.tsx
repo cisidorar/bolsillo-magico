@@ -6,6 +6,7 @@ import ExpenseRowIcon from '@/components/ExpenseRowIcon'
 import type { ExpenseWithRelations } from '@/types'
 
 const weekdayLabels = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+const weekdayNames = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo']
 
 interface DayBucket {
   total: number
@@ -42,12 +43,12 @@ export default function WeekdayBreakdown({ expenses, monthLabel }: Props) {
   const activeDay = selectedDow !== null ? byWeekday[selectedDow] : null
 
   return (
-    <div className="card p-4">
+    <div className="card p-4 lg:p-5">
       <div className="flex items-center justify-between mb-3">
         <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Cuándo gastas</p>
         <span className="text-xs" style={{ color: 'var(--ink-3)' }}>{monthLabel}</span>
       </div>
-      <div className="flex items-end gap-2" style={{ height: 110 }}>
+      <div className="flex items-end gap-2" style={{ height: 124 }}>
         {byWeekday.map((d, i) => {
           const h = d.total > 0 ? Math.max(Math.round((d.total / maxWeekday) * 74), 6) : 2
           const isPeak = i === peakDowIdx && d.total > 0
@@ -57,10 +58,12 @@ export default function WeekdayBreakdown({ expenses, monthLabel }: Props) {
               key={i}
               type="button"
               disabled={d.total === 0}
+              aria-pressed={isSelected}
+              aria-label={`${weekdayNames[i]}: ${formatCLP(d.total)} en ${d.count} gasto${d.count !== 1 ? 's' : ''}`}
               onClick={() => setSelectedDow(selectedDow === i ? null : i)}
-              className="flex-1 flex flex-col items-center justify-end gap-1 disabled:cursor-default"
+              className="flex-1 min-w-0 flex flex-col items-center justify-end gap-1 disabled:cursor-default"
             >
-              <p className="text-[9px] font-bold tabular-nums whitespace-nowrap" style={{ color: isSelected || isPeak ? 'var(--primary)' : 'var(--ink-3)' }}>
+              <p className={`text-[9px] font-bold tabular-nums whitespace-nowrap ${isSelected || (isPeak && selectedDow === null) ? '' : 'hidden sm:block'}`} style={{ color: isSelected || isPeak ? 'var(--primary-text)' : 'var(--ink-2)' }}>
                 {d.total > 0 ? formatCLP(d.total) : ''}
               </p>
               <div
@@ -71,7 +74,7 @@ export default function WeekdayBreakdown({ expenses, monthLabel }: Props) {
                   opacity: selectedDow !== null && !isSelected ? 0.45 : 1,
                 }}
               />
-              <p className="text-[10px] font-semibold" style={{ color: isSelected || isPeak ? 'var(--primary)' : 'var(--ink-3)' }}>
+              <p className="text-[11px] font-semibold" style={{ color: isSelected || isPeak ? 'var(--primary-text)' : 'var(--ink-2)' }}>
                 {weekdayLabels[i]}
               </p>
             </button>
@@ -80,8 +83,8 @@ export default function WeekdayBreakdown({ expenses, monthLabel }: Props) {
       </div>
 
       {byWeekday[peakDowIdx].total > 0 && (
-        <p className="text-[11px] mt-3 px-1" style={{ color: 'var(--ink-3)' }}>
-          Tu día fuerte es el <span className="font-bold" style={{ color: 'var(--ink-2)' }}>{weekdayLabels[peakDowIdx]}</span>
+        <p className="text-xs mt-3 leading-relaxed" style={{ color: 'var(--ink-2)' }}>
+          Tu día fuerte es el <span className="font-bold" style={{ color: 'var(--ink-2)' }}>{weekdayNames[peakDowIdx]}</span>
           {' '}({formatCLP(byWeekday[peakDowIdx].total)} en {byWeekday[peakDowIdx].count} gasto{byWeekday[peakDowIdx].count !== 1 ? 's' : ''}).
           {weekendPct >= 30 && <> El fin de semana se lleva el {weekendPct}% del mes.</>}
           {' '}Toca un día para ver el detalle.
@@ -104,7 +107,7 @@ export default function WeekdayBreakdown({ expenses, monthLabel }: Props) {
                   </p>
                   <div className="flex items-center gap-1.5">
                     {e.category && (
-                      <span className="text-[10px] font-medium truncate" style={{ color: e.category.color }}>
+                      <span className="cat-text text-[11px] font-medium truncate" style={{ '--cat-color': e.category.color } as React.CSSProperties}>
                         {e.category.name}
                       </span>
                     )}

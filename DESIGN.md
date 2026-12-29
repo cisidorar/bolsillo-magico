@@ -204,6 +204,19 @@ Generously rounded throughout — the system has no sharp corners outside of hai
 - **Desktop (`SideNav`):** fixed `w-60` rail, `--surface` background, `--border` right edge. Active item: `--primary-soft` background pill + `--primary` text/icon. Inactive: `--ink-2` text, `--ink-3` icon, hover lightens to `--surface-2`.
 - **Mobile (`BottomNav`):** frosted glass (`backdrop-filter: blur(20px)` over a translucent `--surface`), active icon gets a `--primary-soft` chip behind it, FAB floats center with the Primary Action Glow.
 
+### Page Hero
+- **One question per page:** each main section opens with a single `.hero-gradient` block that answers its question with one number (`/inicio`: how much have I spent, `/inversiones`: what is it worth, `/analisis`: how will the month close). A narrow `.card` beside it (310–340px on `lg:`) carries the breakdown. Never two heroes in one view.
+- **The hero may carry its own evidence:** in `/analisis` the figure sits on the month curve (`MonthHero`): this month in solid white, projection dashed, previous month in white at 50%, budget in `--gold-on-brand`. All on one CLP axis.
+
+### Charts and proportion bars
+- **The Honest Bar Rule.** A bar never stops at 100% and hides the rest. Past its limit, the bar rescales to what was spent: the category color runs up to where the limit was, and coral is only the excess (`budgetBar` in `lib/month-curve.ts`). The text gives the real percentage ("667% del límite").
+- **The Split Is Not an Alert Rule.** Parts of a whole (spent / invested / left) use one blue ramp (`SPLIT_COLORS`), never coral or mint: spending your salary is not an emergency.
+- **Category color on dark:** `.cat-text` for icons and text, `.cat-bar` for bars. Both lighten the hue in dark mode; an inline `color: c.color` gets lost on the card.
+- **Stretched line charts:** SVG with `preserveAspectRatio="none"` and `vectorEffect="non-scaling-stroke"`; every label is HTML positioned in %, so type never distorts. Pointer and arrow keys read out one day at a time.
+
+### Grouped disclosures
+- Secondary readings that open on demand live as rows of one card (`SignalRow`: 40px badge, title, summary, chevron), never as a stack of full-width collapsed cards.
+
 ### Alert Severity Hierarchy (signature system)
 The project's most distinctive, load-bearing component convention: coral banner (urgent, today, max one per screen) → gold chip (soon, inline, never banner-sized) → mint (confirmation only, never actionable). See the Named Rule under Colors; this governs every alert-shaped surface in the app, from budget overruns to statement due dates to investment signals.
 
