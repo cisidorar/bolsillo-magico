@@ -35,7 +35,7 @@ export default function AuthField({
   const hintId = hint ? `${id}-hint` : undefined
   return (
     <div>
-      <label htmlFor={id} className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--ink-2)' }}>{label}</label>
+      <label htmlFor={id} className="block text-sm font-semibold mb-1.5" style={{ color: 'var(--ink-2)' }}>{label}</label>
       <div className="auth-field" data-invalid={invalid ? 'true' : undefined}>
         <span className="shrink-0 flex" style={{ color: 'var(--ink-3)' }} aria-hidden>{icon}</span>
         <input
@@ -66,7 +66,7 @@ export default function AuthField({
           </button>
         )}
       </div>
-      {hint && <p id={hintId} className="text-xs mt-1.5" style={{ color: 'var(--ink-3)' }}>{hint}</p>}
+      {hint && <p id={hintId} className="text-sm mt-1.5" style={{ color: 'var(--ink-3)' }}>{hint}</p>}
       {below}
     </div>
   )

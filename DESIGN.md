@@ -237,6 +237,7 @@ La portada (`app/(marketing)/page.tsx`) habla con el logo, no con tarjetas de la
 - **Color por bloque completo.** Azul abre y cierra, azul marino para el sueldo, dorado para quien llega por un arriendo. Acá el dorado es marca, no aviso; dentro de la app sigue significando «pronto».
 - **Una acción principal:** «Probar la demo», dorada sobre el azul.
 - **Un solo movimiento automático:** la primera boleta cae al bolsillo. Lo demás responde a la persona.
+- **Todo lo que se ve sin cuenta comparte este mundo:** encabezado azul, y las piezas de `components/site/Bolsillo.tsx` (`Estrella`, `BolsilloCierre`, `PaginaMensaje`). Ingreso y clave van en tarjeta sobre azul; un enlace vencido, una página que no existe o un error usan `PaginaMensaje`: qué pasó, qué hacer y una salida. Lo que ya es herramienta (demo, página del arriendo con enlace) sigue el sistema de la app.
 - Datos ficticios y rotulados como ejemplo; nunca la dueña ni la propiedad.
 
 ## Do's and Don'ts

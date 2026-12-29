@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ArrowRight } from 'lucide-react'
 import { SiteHeader, SiteFooter } from '@/components/site/SiteChrome'
+import { BolsilloCierre, botonDorado, enlaceClaro } from '@/components/site/Bolsillo'
 
 const title = 'Cómo cuidamos tus datos — Bolsillo Mágico'
 const description =
@@ -63,52 +63,68 @@ const sections: { id?: string; title: string; items: { head: string; body: strin
   },
 ]
 
+const wrap = 'mx-auto max-w-6xl px-5 sm:px-8'
+const h2 = 'text-3xl lg:text-[2.75rem] font-semibold leading-[1.08] text-balance'
+
 export default function SeguridadPage() {
   return (
     <div style={{ background: 'var(--bg)', color: 'var(--ink)' }}>
       <SiteHeader current="seguridad" />
 
-      <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-8 pb-20 lg:pt-14">
-        <div className="max-w-3xl">
-        <h1 className="text-3xl lg:text-5xl font-semibold leading-tight text-balance" style={{ color: 'var(--ink)' }}>
-          Cómo cuidamos tus datos.
-        </h1>
-        <p className="mt-4 text-lg leading-relaxed max-w-[56ch]" style={{ color: 'var(--ink-2)' }}>
-          Lo que sigue es lo que hoy hace la aplicación, escrito sin adornos. Si algo cambia, esta página cambia antes.
-        </p>
+      <main>
+        <div className="hero-gradient lp-on-color" style={{ color: '#FFFFFF' }}>
+          <div className={`${wrap} pt-10 pb-14 lg:pt-20 lg:pb-24`}>
+            <h1 className="font-semibold leading-[1.02] text-balance max-w-[15ch]" style={{ fontSize: 'clamp(2.6rem, 6.4vw, 5.5rem)', letterSpacing: '-0.025em', color: '#FFFFFF' }}>
+              Cómo cuidamos tus datos.
+            </h1>
+            <p className="mt-6 text-lg lg:text-xl leading-relaxed max-w-[52ch]">
+              Sin clave del banco, sin rastreadores y sin vender nada. Esto es lo que hoy hace la aplicación; si algo cambia, esta página cambia antes.
+            </p>
+            <p className="mt-6 text-lg">
+              <a href="#arriendo" className={enlaceClaro}>¿Te llegó un enlace por tu arriendo?</a>
+            </p>
+          </div>
+        </div>
 
-        <div className="mt-10 space-y-5">
-          {sections.map(sec => (
-            <section key={sec.title} id={sec.id} className="card p-6 lg:p-8 scroll-mt-24">
-              <h2 className="text-xl lg:text-2xl font-semibold" style={{ color: 'var(--ink)' }}>{sec.title}</h2>
-              <ul className="mt-5 space-y-5">
-                {sec.items.map(it => (
-                  <li key={it.head}>
-                    <p className="text-base font-semibold" style={{ color: 'var(--ink)' }}>{it.head}</p>
-                    <p className="mt-1 text-base leading-relaxed max-w-[62ch]" style={{ color: 'var(--ink-2)' }}>{it.body}</p>
-                  </li>
-                ))}
-              </ul>
+        {sections.map(sec => {
+          // El bloque de quien arrienda va en dorado, igual que en la portada.
+          const gold = sec.id === 'arriendo'
+          const ink = gold ? '#0E2A52' : 'var(--ink)'
+          return (
+            <section key={sec.title} id={sec.id} className="scroll-mt-[72px]" style={gold ? { background: '#FFC23C' } : undefined}>
+              <div className={`${wrap} py-14 lg:py-24 grid lg:grid-cols-[1fr_1.7fr] gap-x-16 gap-y-8 items-start`}>
+                <h2 className={`${h2} lg:sticky lg:top-28`} style={{ color: ink }}>{sec.title}</h2>
+                <dl className="space-y-8">
+                  {sec.items.map(it => (
+                    <div key={it.head}>
+                      <dt className="text-xl font-semibold" style={{ color: ink }}>{it.head}</dt>
+                      <dd className="mt-1.5 text-lg leading-relaxed max-w-[58ch]" style={{ color: gold ? ink : 'var(--ink-2)' }}>{it.body}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
             </section>
-          ))}
+          )
+        })}
 
-          <section className="rounded-3xl p-6 lg:p-8" style={{ background: 'var(--surface-2)' }}>
-            <h2 className="text-xl lg:text-2xl font-semibold" style={{ color: 'var(--ink)' }}>Lo que todavía no tenemos</h2>
-            <p className="mt-3 text-base leading-relaxed max-w-[62ch]" style={{ color: 'var(--ink-2)' }}>
+        <section style={{ background: '#0E2A52', color: '#FFFFFF' }}>
+          <div className={`${wrap} py-16 lg:py-24`}>
+            <h2 className={h2} style={{ color: '#FFFFFF' }}>Lo que todavía no tenemos</h2>
+            <p className="mt-5 text-lg lg:text-xl leading-relaxed max-w-[58ch]" style={{ color: '#C9D8F0' }}>
               Bolsillo Mágico es nuevo. No tiene una auditoría de seguridad externa ni certificaciones, y no es una entidad regulada por la CMF. Preferimos decírtelo antes de que lo preguntes.
             </p>
-          </section>
-        </div>
+          </div>
+        </section>
 
-        <div className="mt-10 flex flex-col sm:flex-row gap-3">
-          <Link href="/demo" className="cta-primary inline-flex items-center justify-center gap-2 min-h-[52px] px-6 rounded-2xl text-base font-bold">
-            Probar la demo <ArrowRight className="w-4 h-4" aria-hidden />
-          </Link>
-          <Link href="/?landing=1#lista" className="inline-flex items-center justify-center min-h-[52px] px-6 rounded-2xl text-base font-bold"
-            style={{ color: 'var(--primary-text)' }}>
-            Pedir acceso
-          </Link>
-        </div>
+        <div className="hero-gradient lp-on-color overflow-hidden" style={{ color: '#FFFFFF' }}>
+          <div className={`${wrap} pt-16 lg:pt-24 flex flex-col items-center text-center`}>
+            <h2 className={h2} style={{ color: '#FFFFFF' }}>Míralo por dentro, con datos de ejemplo.</h2>
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-lg">
+              <Link href="/demo" className={botonDorado}>Probar la demo</Link>
+              <Link href="/?landing=1#lista" className={enlaceClaro}>Pedir acceso</Link>
+            </div>
+            <BolsilloCierre className="mt-14" />
+          </div>
         </div>
       </main>
       <SiteFooter year={new Date().getFullYear()} />

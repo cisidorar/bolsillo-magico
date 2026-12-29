@@ -30,7 +30,7 @@ const PAY_OPTIONS: { v: PayChoice; label: string }[] = [
 /** Medidor y requisitos de la contraseña, en vivo. */
 function PasswordMeter({ pass, check }: { pass: string; check: ReturnType<typeof checkPassword> }) {
   if (pass.length === 0) {
-    return <p id="pw-hint" className="text-xs mt-1.5" style={{ color: 'var(--ink-3)' }}>Mínimo {MIN_LEN} caracteres. Una frase larga funciona mejor que símbolos raros.</p>
+    return <p id="pw-hint" className="text-sm mt-1.5" style={{ color: 'var(--ink-3)' }}>Mínimo {MIN_LEN} caracteres. Una frase larga funciona mejor que símbolos raros.</p>
   }
   const color = check.score === 0 ? 'var(--coral)' : check.score === 1 ? 'var(--gold)' : 'var(--mint)'
   const text  = check.score === 0 ? 'var(--coral-ink)' : check.score === 1 ? 'var(--gold-ink)' : 'var(--mint-ink)'
@@ -42,12 +42,12 @@ function PasswordMeter({ pass, check }: { pass: string; check: ReturnType<typeof
                 style={{ background: check.score >= i || (check.score === 0 && i === 1) ? color : 'var(--surface-2)' }} />
         ))}
       </div>
-      <p className="text-xs font-semibold mt-1.5 flex items-center gap-1" style={{ color: text }}>
+      <p className="text-sm font-semibold mt-1.5 flex items-center gap-1" style={{ color: text }}>
         {check.ok && <Check className="w-3.5 h-3.5" aria-hidden />}{check.label}
       </p>
       {check.issues.length > 0 && (
         <ul className="mt-1 space-y-0.5">
-          {check.issues.map(i => <li key={i} className="text-xs" style={{ color: 'var(--ink-2)' }}>· {i}</li>)}
+          {check.issues.map(i => <li key={i} className="text-sm" style={{ color: 'var(--ink-2)' }}>· {i}</li>)}
         </ul>
       )}
     </div>
@@ -248,7 +248,7 @@ function UpdatePasswordForm() {
         {welcome && (
           <div className="flex flex-col gap-4">
             <div>
-              <p className="text-xs font-semibold mb-2.5" style={{ color: 'var(--ink-2)' }}>Elige tu foto</p>
+              <p className="text-sm font-semibold mb-2.5" style={{ color: 'var(--ink-2)' }}>Elige tu foto</p>
               <AvatarPicker value={avatar} onChange={setAvatar} />
             </div>
             <AuthField id="name" name="name" label="Tu nombre" value={name} onChange={setName}
@@ -261,7 +261,7 @@ function UpdatePasswordForm() {
                 autoComplete="off" enterKeyHint="next" icon={<AtSign className="w-4 h-4" />}
                 hint="Con él te invitan a viajes y gastos compartidos." invalid={!!error} />
             ) : (
-              <p className="text-xs" style={{ color: 'var(--ink-3)' }}>
+              <p className="text-sm" style={{ color: 'var(--ink-3)' }}>
                 Tu usuario será <span className="font-bold" style={{ color: 'var(--ink-2)' }}>@{handle || '…'}</span>.{' '}
                 <button type="button" onClick={() => setEditHandle(true)} className="font-bold underline" style={{ color: 'var(--primary)' }}>Cambiar</button>
               </p>
@@ -288,7 +288,7 @@ function UpdatePasswordForm() {
 
         {welcome && (
           <fieldset>
-            <legend className="block text-xs font-semibold mb-1.5" style={{ color: 'var(--ink-2)' }}>
+            <legend className="block text-sm font-semibold mb-1.5" style={{ color: 'var(--ink-2)' }}>
               ¿Qué día te llega el sueldo? <span style={{ color: 'var(--ink-3)', fontWeight: 500 }}>(opcional)</span>
             </legend>
             <div className="flex flex-wrap gap-1.5">
@@ -296,25 +296,25 @@ function UpdatePasswordForm() {
                 const on = pay === o.v
                 return (
                   <button key={String(o.v)} type="button" aria-pressed={on} onClick={() => setPay(on ? null : o.v)}
-                    className="min-h-[44px] px-3.5 rounded-xl text-xs font-semibold transition-colors"
+                    className="min-h-[44px] px-3.5 rounded-xl text-sm font-semibold transition-colors"
                     style={on ? { background: 'var(--primary-soft)', color: 'var(--primary)' } : { background: 'var(--surface-2)', color: 'var(--ink-2)' }}>
                     {o.label}
                   </button>
                 )
               })}
             </div>
-            <p className="text-xs mt-1.5" style={{ color: 'var(--ink-3)' }}>Para avisarte cuánto falta y calcular tu ciclo de sueldo. Puedes cambiarlo después en Ajustes.</p>
+            <p className="text-sm mt-1.5" style={{ color: 'var(--ink-3)' }}>Para avisarte cuánto falta y calcular tu ciclo de sueldo. Puedes cambiarlo después en Ajustes.</p>
           </fieldset>
         )}
         {error && (
-          <p id="pw-error" role="alert" className="text-xs font-bold rounded-xl px-4 py-3"
+          <p id="pw-error" role="alert" className="text-sm font-bold rounded-xl px-4 py-3"
              style={{ color: 'var(--coral-ink)', background: 'color-mix(in srgb, var(--coral) 10%, var(--surface))' }}>
             {error}
           </p>
         )}
 
         {welcome && (
-          <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-3)' }}>
+          <p className="text-sm leading-relaxed" style={{ color: 'var(--ink-3)' }}>
             Al crear tu cuenta aceptas que guardemos tus datos como se explica en{' '}
             <Link href="/seguridad" target="_blank" className="font-bold underline" style={{ color: 'var(--primary)' }}>Cómo cuidamos tus datos</Link>.
           </p>

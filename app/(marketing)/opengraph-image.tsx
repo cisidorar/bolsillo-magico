@@ -1,14 +1,12 @@
 import { ImageResponse } from 'next/og'
 
 export const runtime = 'edge'
-export const alt = 'Bolsillo Mágico — Que el estado de cuenta no te pille por sorpresa'
+export const alt = 'Bolsillo Mágico — Que la tarjeta no te pille por sorpresa'
 export const size = { width: 1200, height: 630 }
 export const contentType = 'image/png'
 
-// Misma promesa que el título de Google y el H1 de la landing. A la derecha, el
-// producto en una tarjeta: la misma compra antes y después del cierre, y cuándo
-// se paga en cada caso. Sin fechas del calendario,
-// para que la imagen no envejezca en el caché de WhatsApp.
+// Misma promesa que el título de Google y el H1 de la portada, con el mismo
+// bolsillo. Sin mes, para que la imagen no envejezca en el caché de WhatsApp.
 //
 // Fondo azul sólido (#1B6DD4, el del hero de la app: sin degradados) y el
 // ícono real en vez de un emoji. Fredoka se carga desde Google Fonts; si la
@@ -36,11 +34,6 @@ export default async function Image() {
 
   const display = fredoka ? 'Fredoka' : undefined
 
-  const rows = [
-    { buy: 'Compras hasta el 20', pay: 'la pagas el 5', best: false },
-    { buy: 'Compras desde el 21', pay: 'la pagas un mes después', best: true },
-  ]
-
   return new ImageResponse(
     (
       <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', padding: '0 72px', background: '#1B6DD4' }}>
@@ -53,22 +46,24 @@ export default async function Image() {
             <div style={{ fontSize: 34, color: '#FFFFFF', fontFamily: display }}>Bolsillo Mágico</div>
           </div>
           <div style={{ fontSize: 66, color: '#FFFFFF', lineHeight: 1.08, fontFamily: display }}>
-            Que el estado de cuenta no te pille por sorpresa.
+            Que la tarjeta no te pille por sorpresa.
           </div>
           <div style={{ fontSize: 28, color: 'rgba(255,255,255,0.92)', marginTop: 26 }}>
             Hecha para Chile.
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', marginLeft: 64, width: 484, background: '#FFFFFF', borderRadius: 32, padding: 36 }}>
-          <div style={{ fontSize: 26, color: '#0E2A52', fontFamily: display }}>Lo que viene · Visa</div>
-          <div style={{ fontSize: 22, color: '#5B6B82', marginTop: 8 }}>Cierra el 20 · vence el 5</div>
-          {rows.map(r => (
-            <div key={r.buy} style={{ display: 'flex', flexDirection: 'column', marginTop: 22, padding: '20px 24px', borderRadius: 20, background: r.best ? '#E8EFFE' : '#EDF2F8' }}>
-              <div style={{ fontSize: 22, color: '#5B6B82' }}>{r.buy}</div>
-              <div style={{ fontSize: 34, color: r.best ? '#1B6DD4' : '#0E2A52', marginTop: 4, fontFamily: display }}>{r.pay}</div>
-            </div>
-          ))}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginLeft: 36, width: 500 }}>
+          <svg width="76" height="76" viewBox="0 0 100 100"><path d="M50 0 61 39 100 50 61 61 50 100 39 61 0 50 39 39Z" fill="#FFC23C" /></svg>
+          <div style={{ display: 'flex', marginTop: 26 }}>
+            {['Súper', 'Celular', 'Cena', 'Uber'].map((n, i) => (
+              <div key={n} style={{ display: 'flex', width: 104, height: 84 - (i % 2) * 22, marginTop: (i % 2) * 22, marginLeft: i ? 12 : 0, padding: '14px 14px', borderRadius: '14px 14px 0 0', background: '#DCE9FF', color: '#0E2A52', fontSize: 21, fontFamily: display }}>{n}</div>
+            ))}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 500, height: 250, paddingTop: 34, background: '#FFFFFF', color: '#0E2A52', borderRadius: '0 0 250px 250px' }}>
+            <div style={{ fontSize: 28, fontFamily: display }}>Pagas el 5</div>
+            <div style={{ fontSize: 74, lineHeight: 1.1, fontFamily: display }}>$186.150</div>
+          </div>
         </div>
       </div>
     ),

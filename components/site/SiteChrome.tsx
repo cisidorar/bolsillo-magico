@@ -26,20 +26,22 @@ export function Wordmark({ onBrand = false }: { onBrand?: boolean }) {
 
 const textLink = 'hidden sm:inline-flex items-center min-h-[44px] px-3 text-sm font-semibold rounded-xl'
 
+// La página en la que estás, subrayada.
+const on = 'underline underline-offset-8 decoration-2'
+
 export function SiteHeader({ home = false, current }: { home?: boolean; current?: 'login' | 'seguridad' }) {
   const base = home ? '' : '/?landing=1'
-  const tone = (on: boolean) => ({ color: home ? '#FFFFFF' : on ? 'var(--primary-text)' : 'var(--ink-2)' })
   return (
-    <header className={`sticky top-0 z-40 ${home ? 'hero-gradient lp-on-color' : ''}`} style={home ? undefined : { background: 'color-mix(in srgb, var(--bg) 88%, transparent)', backdropFilter: 'blur(14px)' }}>
+    <header className="sticky top-0 z-40 hero-gradient lp-on-color" style={{ color: '#FFFFFF' }}>
       <nav className="px-5 h-[72px] flex items-center justify-between gap-4" aria-label="Principal">
-        <Link href="/?landing=1" aria-label="Bolsillo Mágico, página principal" className="min-h-[44px] inline-flex items-center"><Wordmark onBrand={home} /></Link>
+        <Link href="/?landing=1" aria-label="Bolsillo Mágico, página principal" className="min-h-[44px] inline-flex items-center"><Wordmark onBrand /></Link>
         <div className="flex items-center gap-1 sm:gap-2">
-          <a href={`${base}#pilares`} className={textLink} style={tone(false)}>Qué hace</a>
-          <Link href="/seguridad" className={textLink} style={tone(current === 'seguridad')} aria-current={current === 'seguridad' ? 'page' : undefined}>Seguridad</Link>
+          <a href={`${base}#pilares`} className={textLink}>Qué hace</a>
+          <Link href="/seguridad" className={`${textLink} ${current === 'seguridad' ? on : ''}`} aria-current={current === 'seguridad' ? 'page' : undefined}>Seguridad</Link>
           {/* En teléfono solo cabe un enlace: entrar, que es lo que busca quien vuelve. */}
-          <Link href="/login" className={current === 'login' ? textLink : textLink.replace('hidden sm:', '')} style={tone(current === 'login')} aria-current={current === 'login' ? 'page' : undefined}>Iniciar sesión</Link>
-          <a href={`${base}#lista`} className={textLink} style={tone(false)}>Pedir acceso</a>
-          <Link href="/demo" style={home ? { background: '#FFFFFF', color: '#0E2A52' } : undefined} className={`${home ? '' : 'cta-primary'} ${current === 'login' ? 'inline-flex' : 'hidden sm:inline-flex'} items-center min-h-[44px] px-4 rounded-xl text-sm font-bold transition-transform active:scale-[.98]`}>
+          <Link href="/login" className={current === 'login' ? `${textLink} ${on}` : textLink.replace('hidden sm:', '')} aria-current={current === 'login' ? 'page' : undefined}>Iniciar sesión</Link>
+          <a href={`${base}#lista`} className={textLink}>Pedir acceso</a>
+          <Link href="/demo" style={{ background: '#FFFFFF', color: '#0E2A52' }} className={`${current === 'login' ? 'inline-flex' : 'hidden sm:inline-flex'} items-center min-h-[44px] px-4 rounded-xl text-sm font-bold transition-transform active:scale-[.98]`}>
             Probar la demo
           </Link>
         </div>

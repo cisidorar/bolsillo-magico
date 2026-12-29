@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import { createClient } from '@/lib/supabase/server'
+import { SiteHeader, SiteFooter } from '@/components/site/SiteChrome'
+import { PaginaMensaje } from '@/components/site/Bolsillo'
 import { formatCLP } from '@/lib/utils'
 import { summarizeLink, type LinkView } from '@/lib/shared-link'
 
@@ -17,12 +19,9 @@ export default async function SharedLinkPage({ params }: { params: Promise<{ tok
 
   if (!view) {
     return (
-      <main className="min-h-screen flex items-center justify-center px-6" style={{ background: 'var(--bg, #EEF4FF)' }}>
-        <div className="card p-6 max-w-sm text-center space-y-2">
-          <h1 className="text-lg font-bold" style={{ color: 'var(--ink)' }}>Este enlace ya no está disponible</h1>
-          <p className="text-sm" style={{ color: 'var(--ink-3)' }}>Venció o quien lo compartió lo desactivó. Pídele uno nuevo.</p>
-        </div>
-      </main>
+      <PaginaMensaje title="Este enlace ya no está disponible.">
+        <p>Venció o quien lo compartió lo desactivó. Pídele uno nuevo.</p>
+      </PaginaMensaje>
     )
   }
 
@@ -33,7 +32,9 @@ export default async function SharedLinkPage({ params }: { params: Promise<{ tok
     : null
 
   return (
-    <main className="min-h-screen px-4 py-8" style={{ background: 'var(--bg, #EEF4FF)' }}>
+    <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)' }}>
+      <SiteHeader />
+    <main className="flex-1 px-4 py-8">
       <div className="max-w-md mx-auto space-y-4">
         <div>
           <p className="text-xs font-semibold" style={{ color: 'var(--ink-3)' }}>Bolsillo Mágico · solo lectura</p>
@@ -91,5 +92,7 @@ export default async function SharedLinkPage({ params }: { params: Promise<{ tok
         </p>
       </div>
     </main>
+      <SiteFooter year={new Date().getFullYear()} />
+    </div>
   )
 }

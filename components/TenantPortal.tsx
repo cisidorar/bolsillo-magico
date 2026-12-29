@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, ChevronRight, Paperclip, ReceiptText } from 'lucide-react'
 import { Wordmark } from '@/components/site/SiteChrome'
+import { PaginaMensaje, botonDorado, enlaceClaro } from '@/components/site/Bolsillo'
 import { formatCLP } from '@/lib/utils'
 import type { TenantItem, TenantMonth } from '@/lib/tenant-portal'
 import {
@@ -97,6 +98,18 @@ export default function TenantPortal() {
   const start = (files: File[]) => { setSent(null); setDropped(files); setMany(true) }
   const months = Array.from(new Set(items.map(i => i.month)))
 
+  if (error) {
+    return (
+      <PaginaMensaje plain title={token ? 'No pudimos abrir tu página.' : 'Abre esta página con tu enlace.'}
+        actions={<>
+          {token && <button onClick={() => load(token)} className={botonDorado}>Intentar de nuevo</button>}
+          <About onBrand />
+        </>}>
+        <p role="alert">{token ? error : 'Aquí se envían los comprobantes del arriendo, sin crear una cuenta. Busca el enlace en tu correo o pídeselo a quien te arrienda.'}</p>
+      </PaginaMensaje>
+    )
+  }
+
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg)', color: 'var(--ink)' }}>
       {/* En computador se usa el ancho; en celular es una sola columna. */}
@@ -104,24 +117,14 @@ export default function TenantPortal() {
         <header className="h-[72px] flex items-center"><Wordmark /></header>
 
         <main className="space-y-4 lg:pt-4">
-          {error && (
-            <div className="card p-6" style={cardShadow} role="alert">
-              <h1 className="text-xl font-semibold mb-2" style={{ color: 'var(--ink)' }}>{token ? 'No pudimos abrir tu página.' : 'Abre esta página con tu enlace.'}</h1>
-              <p className="text-base leading-relaxed max-w-[60ch]" style={{ color: 'var(--ink)' }}>
-                {token ? error : 'Aquí se envían los comprobantes del arriendo, sin crear una cuenta. Busca el enlace en tu correo o pídeselo a quien te arrienda.'}
-              </p>
-              {token && <button onClick={() => load(token)} className={primaryButton + ' mt-5'}>Intentar de nuevo</button>}
-            </div>
-          )}
-
-          {!data && !error && (
+          {!data && (
             <div className="animate-pulse space-y-4" aria-label="Cargando" role="status">
               <div className="h-56 rounded-3xl" style={{ background: 'var(--surface-2)' }} />
               <div className="card h-64" />
             </div>
           )}
 
-          {data && !error && uploading && (
+          {data && uploading && (
             <UploadForm
               key={item?.id ?? 'varios'} first={item} items={items} today={data.today} api={api} initial={dropped}
               onBack={close}
@@ -136,7 +139,7 @@ export default function TenantPortal() {
             />
           )}
 
-          {data && !error && !uploading && (
+          {data && !uploading && (
             <>
               {sent && <SentNotice sent={sent} emailed={emailed} left={pending.filter(i => i.month <= data.today.slice(0, 7)).length} />}
 
@@ -169,8 +172,7 @@ export default function TenantPortal() {
           )}
         </main>
 
-        {error && <p className="pt-4"><About /></p>}
-        {data && !error && !uploading && (
+        {data && !uploading && (
           <footer className="pt-8 space-y-1 text-center text-sm" style={{ color: 'var(--ink-2)' }}>
             <p>Tus comprobantes los ve solo quien te arrienda. Este enlace es personal: no lo compartas.</p>
             {data.emails && <Reminders off={data.emails.remindersOff} token={token} onChange={() => load(token)} />}
@@ -183,10 +185,10 @@ export default function TenantPortal() {
 }
 
 /** En otra pestaña: su página privada queda abierta. */
-function About() {
+function About({ onBrand = false }: { onBrand?: boolean }) {
   return (
     <a href="/?landing=1#arriendo" target="_blank" rel="noopener noreferrer"
-      className={`min-h-[44px] inline-flex items-center px-1 text-sm font-bold rounded-lg ${focusRing}`} style={{ color: 'var(--primary-text)' }}>
+      className={onBrand ? enlaceClaro : `min-h-[44px] inline-flex items-center px-1 text-sm font-bold rounded-lg ${focusRing}`} style={{ color: onBrand ? '#FFFFFF' : 'var(--primary-text)' }}>
       ¿Qué es Bolsillo Mágico?
     </a>
   )

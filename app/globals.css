@@ -152,6 +152,7 @@
   .lp-share { transition: background-color .2s, transform .2s cubic-bezier(.16,1,.3,1); }
   @media (hover:hover) { .lp-share:hover { transform: translateY(-4px); } .lp-slip:hover { filter: brightness(1.05); } }
   .lp-on-color :is(a,button,summary):focus-visible, .lp-on-color input[type=range]:focus-visible { outline: 3px solid #FFC23C; outline-offset: 3px; }
+  .lp-on-color .card :is(a,button):focus-visible { outline-color: var(--primary-text); }
   .lp-range:focus-within { outline: 3px solid var(--primary-text); outline-offset: 8px; border-radius: 12px; }
   .lp-cta-bar { transform: translateY(110%); transition: transform .35s cubic-bezier(.16,1,.3,1); }
   .lp-cta-bar[data-show="true"] { transform: none; }

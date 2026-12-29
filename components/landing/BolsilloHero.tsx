@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { currentStatementRange, statementDueDate, formatCLP } from '@/lib/utils'
+import { Estrella } from '@/components/site/Bolsillo'
 import { CLOSING, DUE_DAY, dayMonth } from './fechas'
 
 // El logo, vivo: un bolsillo blanco donde se guardan compras. Cada boleta que
@@ -35,10 +36,8 @@ export default function BolsilloHero() {
   }
 
   return (
-    <div className="lp-pocket mx-auto w-full max-w-[640px]">
-      <svg viewBox="0 0 100 100" className="lp-star mx-auto block w-14 lg:w-20" aria-hidden>
-        <path d="M50 0 61 39 100 50 61 61 50 100 39 61 0 50 39 39Z" fill="#FFC23C" />
-      </svg>
+    <div className="lp-pocket mx-auto w-full max-w-[720px]">
+      <Estrella className="mx-auto w-14 lg:w-20" />
 
       <div role="group" aria-label="Compras de ejemplo: toca una para guardarla en el bolsillo" className="relative z-0 grid grid-cols-4 gap-1.5 sm:gap-3 px-[4%] mt-3 h-[132px] sm:h-[168px] items-end">
         {SLIPS.map(s => {

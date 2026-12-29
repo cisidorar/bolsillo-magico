@@ -142,7 +142,7 @@ export default function InicioScreen({ ctx, expenses, debts, prevTotal, onOpenEx
       </div>
 
       {/* ── Columnas: en teléfono, primero lo que pesa en el sueldo ── */}
-      <div className="grid gap-5 items-start lg:grid-cols-[1fr_1fr_310px]">
+      <div className="grid grid-cols-1 gap-5 items-start lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_310px]">
         <div className="order-3 lg:order-none">
           <div className="flex items-center justify-between mb-2.5">
             <h2 className="text-sm font-bold" style={{ color: 'var(--ink-2)' }}>Últimos gastos</h2>

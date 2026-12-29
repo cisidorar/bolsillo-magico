@@ -12,6 +12,7 @@ import MobileCta from '@/components/landing/MobileCta'
 import WaitlistForm from '@/components/landing/WaitlistForm'
 import { MONTHS } from '@/components/landing/fechas'
 import { SiteHeader, SiteFooter } from '@/components/site/SiteChrome'
+import { BolsilloCierre } from '@/components/site/Bolsillo'
 
 // ── Landing pública (rediseño dic 2026) ─────────────────────────────────────
 // El mundo es el logo: bolsillo (medio círculo), azul, blanco y estrella dorada.
@@ -41,9 +42,9 @@ export default function LandingPage() {
 
       <main id="contenido">
         <section className="hero-gradient lp-on-color overflow-hidden" style={{ color: '#FFFFFF' }}>
-          <div className="mx-auto max-w-[1320px] px-5 sm:px-8 pt-8 pb-14 lg:pt-10 lg:pb-20 lg:min-h-[calc(100svh-72px)] grid lg:grid-cols-[1fr_1.05fr] gap-x-12 gap-y-6 items-center">
+          <div className="mx-auto max-w-[1440px] px-5 sm:px-8 pt-8 pb-14 lg:pt-10 lg:pb-20 lg:min-h-[calc(100svh-72px)] grid lg:grid-cols-[1fr_1.1fr] gap-x-12 gap-y-6 items-center">
             <div className="min-w-0">
-              <h1 className="lp-hero-in font-semibold leading-[1.02] text-balance" style={{ fontSize: 'clamp(2.6rem, 6vw, 5.25rem)', letterSpacing: '-0.025em' }}>
+              <h1 className="lp-hero-in font-semibold leading-[1.02] text-balance" style={{ fontSize: 'clamp(2.6rem, 5.8vw, 6rem)', letterSpacing: '-0.025em' }}>
                 Que la tarjeta no te pille por sorpresa.
               </h1>
               <p className="lp-hero-in mt-6 text-lg lg:text-xl leading-relaxed max-w-[42ch]" style={{ ['--i' as string]: 1 }}>
@@ -200,10 +201,7 @@ export default function LandingPage() {
             </p>
             <WaitlistForm />
             {/* El logo cierra la página, recortado por el borde. */}
-            <div className="mt-14 w-full max-w-[520px]" aria-hidden>
-              <svg viewBox="0 0 100 100" className="mx-auto block w-14"><path d="M50 0 61 39 100 50 61 61 50 100 39 61 0 50 39 39Z" fill="#FFC23C" /></svg>
-              <div className="mt-6 h-[90px] lg:h-[130px] overflow-hidden"><div className="w-full" style={{ aspectRatio: '2 / 1', background: '#FFFFFF', borderRadius: '0 0 9999px 9999px' }} /></div>
-            </div>
+            <BolsilloCierre className="mt-14" />
           </div>
         </section>
       </main>

@@ -4,8 +4,9 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { useState, useEffect, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Mail, MailCheck, Lock, Loader2, ShieldCheck, ArrowLeft } from 'lucide-react'
+import { Mail, MailCheck, Lock, Loader2, ArrowLeft } from 'lucide-react'
 import AuthShell from '@/components/auth/AuthShell'
+import { enlaceClaro } from '@/components/site/Bolsillo'
 import AuthField from '@/components/auth/AuthField'
 
 // El registro está cerrado: se entra por invitación (ver /admin). Eso lo cierra
@@ -186,30 +187,21 @@ function LoginForm() {
       chrome={!installed}
       aside={(
         <>
-          <p className="font-semibold leading-[1.05] text-balance" style={{ fontFamily: 'var(--font-fredoka), sans-serif', fontSize: 'clamp(2.3rem, 4.4vw, 3.5rem)', letterSpacing: '-0.02em', color: 'var(--ink)' }}>
+          <p className="font-semibold leading-[1.02] text-balance" style={{ fontFamily: 'var(--font-fredoka), sans-serif', fontSize: 'clamp(2.6rem, 5vw, 4.75rem)', letterSpacing: '-0.025em' }}>
             Tu plata, clara antes de fin de mes.
           </p>
-          <p className="mt-5 text-lg leading-relaxed max-w-[44ch]" style={{ color: 'var(--ink-2)' }}>
-            Entra para ver tus gastos, lo que viene en tu tarjeta y cuánto te queda del sueldo.
-          </p>
-          <p className="mt-4 inline-flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--ink-2)' }}>
-            <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--primary-text)' }} aria-hidden />
-            Nunca te pedimos la clave de tu banco.
-          </p>
+          <p className="mt-5 text-xl leading-relaxed max-w-[36ch]">Nunca te pedimos la clave de tu banco.</p>
         </>
       )}
       footer={installed ? undefined : (
         <>
           <p>¿No tienes cuenta? Se entra por invitación.</p>
-          <p className="flex items-center justify-center gap-x-4 flex-wrap">
-            <Link href="/?landing=1#lista" className="font-bold inline-flex items-center min-h-[44px]" style={{ color: 'var(--primary-text)' }}>Pide acceso</Link>
-            <Link href="/demo" className="font-bold inline-flex items-center min-h-[44px]" style={{ color: 'var(--primary-text)' }}>Ver la demo</Link>
+          <p className="flex justify-center gap-x-6">
+            <Link href="/?landing=1#lista" className={enlaceClaro}>Pide acceso</Link>
+            <Link href="/demo" className={enlaceClaro}>Prueba la demo</Link>
           </p>
-          <p className="mt-3 rounded-2xl px-4 py-3 text-left" style={{ background: 'var(--surface-2)' }}>
-            <strong className="block font-bold" style={{ color: 'var(--ink)' }}>¿Vienes por tu arriendo?</strong>
-            No necesitas cuenta: abre el enlace que te llegó por correo.{' '}
-            <Link href="/?landing=1#arriendo" className="font-bold underline underline-offset-4" style={{ color: 'var(--primary-text)' }}>Cómo funciona</Link>
-          </p>
+          <p className="mt-4 text-balance">¿Vienes por tu arriendo? No necesitas cuenta: abre el enlace que te llegó por correo.</p>
+          <Link href="/?landing=1#arriendo" className={enlaceClaro}>Cómo funciona</Link>
         </>
       )}
     >
@@ -224,7 +216,7 @@ function LoginForm() {
               <p role="status" className="text-sm leading-relaxed" style={{ color: 'var(--ink-2)' }}>
                 Si <strong className="font-bold break-all" style={{ color: 'var(--ink)' }}>{email.trim()}</strong> tiene una cuenta, te enviamos un enlace para crear o cambiar tu contraseña.
               </p>
-              <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-3)' }}>
+              <p className="text-sm leading-relaxed" style={{ color: 'var(--ink-3)' }}>
                 Puede tardar un par de minutos. Si no lo ves, revisa el correo no deseado.
               </p>
               <button
@@ -256,7 +248,7 @@ function LoginForm() {
                 invalid={!!resetError} describedBy={resetError ? 'reset-error' : undefined}
               />
               {resetError && (
-                <p id="reset-error" role="alert" className="text-xs font-bold rounded-xl px-4 py-3"
+                <p id="reset-error" role="alert" className="text-sm font-bold rounded-xl px-4 py-3"
                    style={{ color: 'var(--coral-ink)', background: 'color-mix(in srgb, var(--coral) 10%, var(--surface))' }}>
                   {resetError}
                 </p>
@@ -305,7 +297,7 @@ function LoginForm() {
         {error && (
           <div id="login-error" role="alert" className="rounded-xl px-4 py-3"
                style={{ background: 'color-mix(in srgb, var(--coral) 10%, var(--surface))' }}>
-            <p className="text-xs font-bold" style={{ color: 'var(--coral-ink)' }}>{error}</p>
+            <p className="text-sm font-bold" style={{ color: 'var(--coral-ink)' }}>{error}</p>
             {error === BAD_LINK && (
               <button type="button" onClick={openForgot}
                 className="mt-1 -mb-2 min-h-[44px] text-sm font-bold" style={{ color: 'var(--primary-text)' }}>

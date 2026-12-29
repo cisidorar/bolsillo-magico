@@ -116,17 +116,17 @@ function Demo({ onReset }: { onReset: () => void }) {
 
       <div className="lg:pl-60">
         <div className="sticky top-0 z-30" style={{ background: 'color-mix(in srgb, var(--bg) 90%, transparent)', backdropFilter: 'blur(14px)' }}>
-          <div className="px-4 lg:px-8 h-14 flex items-center justify-between gap-3">
+          <div className="px-4 lg:px-8 h-14 flex items-center justify-between gap-1 sm:gap-3">
             {/* ?landing=1: con sesión iniciada, "/" redirige al dashboard; este atajo deja ver la landing. */}
             <Link href="/?landing=1" aria-label="Volver a la página principal" className="inline-flex items-center justify-center gap-1.5 min-h-[44px] -ml-3 px-3 text-sm font-semibold" style={{ color: 'var(--ink-2)' }}>
               <ArrowLeft className="w-5 h-5" aria-hidden /> <span className="hidden sm:inline">Página principal</span>
             </Link>
-            <p className="text-xs font-semibold lg:text-sm" style={{ color: 'var(--ink-3)' }}>
+            <p className="text-xs font-semibold lg:text-sm whitespace-nowrap" style={{ color: 'var(--ink-3)' }}>
               <span className="hidden sm:inline">Demo con datos de ejemplo. Nada se guarda.</span><span className="sm:hidden">Datos de ejemplo</span>
             </p>
             <div className="flex items-center gap-1">
               <Link href="/login" className="hidden sm:inline-flex items-center min-h-[44px] px-3 rounded-xl text-xs font-semibold" style={{ color: 'var(--ink-2)' }}>Iniciar sesión</Link>
-              <button type="button" onClick={onReset} className="min-h-[44px] px-3 rounded-xl text-xs font-semibold" style={{ color: 'var(--ink-2)' }}>Reiniciar</button>
+              <button type="button" onClick={onReset} className="min-h-[44px] px-2 sm:px-3 rounded-xl text-xs font-semibold" style={{ color: 'var(--ink-2)' }}>Reiniciar</button>
               <a href="#pedir" className="inline-flex items-center min-h-[44px] px-3.5 rounded-xl text-sm font-bold whitespace-nowrap" style={{ color: 'var(--primary-text)', background: 'var(--primary-soft)' }}>
                 Pedir acceso
               </a>

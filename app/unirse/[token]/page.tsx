@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ShieldCheck, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { SiteHeader, SiteFooter } from '@/components/site/SiteChrome'
+import { PaginaMensaje } from '@/components/site/Bolsillo'
 import JoinTripButton from '@/components/JoinTripButton'
 
 // Invitación a un viaje compartido por enlace (tipo Airbnb): vista previa SIN montos ni sueldos.
@@ -27,24 +28,24 @@ export default async function JoinTripPage({ params }: { params: Promise<{ token
   const view = data as Preview | null
   const year = new Date().getFullYear()
 
-  const range = view?.start_date
+  if (!view) {
+    return (
+      <PaginaMensaje title="Esta invitación ya no está disponible.">
+        <p>Venció, quien la creó la desactivó o el viaje ya se cerró. Pídele un enlace nuevo.</p>
+      </PaginaMensaje>
+    )
+  }
+
+  const range = view.start_date
     ? `${fmtDay(view.start_date)}${view.end_date ? ` al ${fmtDay(view.end_date)}` : ''}`
     : 'Fechas por definir'
-  const others = view ? view.people.filter(n => n !== view.inviter) : []
+  const others = view.people.filter(n => n !== view.inviter)
 
   return (
     <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg, #EEF4FF)' }}>
       <SiteHeader />
       <main className="flex-1 px-4 py-8 lg:py-14">
         <div className="max-w-md mx-auto space-y-5">
-          {!view ? (
-            <div className="card p-7 text-center space-y-2">
-              <h1 className="font-display text-xl font-bold" style={{ color: 'var(--ink)' }}>Esta invitación ya no está disponible</h1>
-              <p className="text-sm" style={{ color: 'var(--ink-3)' }}>
-                Venció, quien la creó la desactivó o el viaje ya se cerró. Pídele un enlace nuevo.
-              </p>
-            </div>
-          ) : (
             <>
               <div className="hero-gradient rounded-3xl p-6 lg:p-7 text-white">
                 <p className="text-sm font-medium" style={{ color: 'rgba(255,255,255,.85)' }}>{view.inviter} te invitó a un viaje</p>
@@ -85,7 +86,7 @@ export default async function JoinTripPage({ params }: { params: Promise<{ token
                   </div>
                 )}
 
-                <div className="flex items-start gap-2.5 text-xs" style={{ color: 'var(--ink-3)' }}>
+                <div className="flex items-start gap-2.5 text-sm" style={{ color: 'var(--ink-3)' }}>
                   <Users className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden />
                   <p>
                     {view.split_mode === 'income'
@@ -93,13 +94,12 @@ export default async function JoinTripPage({ params }: { params: Promise<{ token
                       : 'Los gastos se reparten en partes iguales entre todos.'}
                   </p>
                 </div>
-                <div className="flex items-start gap-2.5 text-xs" style={{ color: 'var(--ink-3)' }}>
+                <div className="flex items-start gap-2.5 text-sm" style={{ color: 'var(--ink-3)' }}>
                   <ShieldCheck className="w-4 h-4 flex-shrink-0 mt-0.5" aria-hidden />
                   <p>En tus gastos solo aparece tu parte. Tus ingresos y gastos personales siguen siendo privados.</p>
                 </div>
               </div>
             </>
-          )}
         </div>
       </main>
       <SiteFooter year={year} />
