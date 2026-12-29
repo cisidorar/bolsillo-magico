@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Dumbbell, Home, Music2, Smartphone, Stethoscope } from 'lucide-react'
 import { formatCLP, getNowChile } from '@/lib/utils'
 import { MONTHS } from './fechas'
+import { useAlEntrar } from './scroll'
 
 const FIXED = [
   { day: 5, name: 'Arriendo', amount: 520000, icon: Home, note: 'Se registró solo.' },
@@ -17,6 +18,7 @@ export default function MesDeFijos() {
   const { year, month } = getNowChile()
   const [added, setAdded] = useState(false)
   const [sel, setSel] = useState(12)
+  const { ref, estado } = useAlEntrar<HTMLDivElement>()
   const last = new Date(year, month, 0).getDate()
   const lead = (new Date(year, month - 1, 1).getDay() + 6) % 7 // lunes primero
   const items = added ? [...FIXED, GYM] : FIXED
@@ -29,23 +31,26 @@ export default function MesDeFijos() {
         <p className="text-lg font-semibold first-letter:uppercase" style={{ color: 'var(--ink)' }}>{MONTHS[month - 1]}</p>
         <p className="text-lg font-semibold tabular-nums" style={{ color: 'var(--ink)' }}>{formatCLP(items.reduce((t, i) => t + i.amount, 0))} fijos</p>
       </div>
-      <div className="mt-4 grid grid-cols-7 gap-1 sm:gap-2">
+      <div ref={ref} data-estado={estado} className="mt-4 grid grid-cols-7 gap-1 sm:gap-2">
         {Array.from({ length: lead }, (_, i) => <span key={`l${i}`} aria-hidden />)}
         {Array.from({ length: last }, (_, i) => i + 1).map(d => {
           const it = d === GYM.day ? GYM : FIXED.find(f => f.day === d)
           if (!it) return <span key={d} aria-hidden className="aspect-square rounded-xl sm:rounded-2xl flex items-center justify-center text-sm sm:text-base tabular-nums" style={{ background: 'var(--surface)', color: 'var(--ink-3)' }}>{d}</span>
           const Icon = it.icon
           const ghost = d === GYM.day && !added
+          const orden = [...FIXED, GYM].findIndex(f => f.day === d)
           return (
-            <button key={d} type="button" onClick={() => setSel(d)} aria-pressed={sel === d}
+            <div key={d} className="lp-cae aspect-square min-h-[44px]" style={{ ['--i' as string]: orden }}>
+            <button type="button" onClick={() => setSel(d)} aria-pressed={sel === d}
               aria-label={`Día ${d}: ${it.name}, ${formatCLP(it.amount)}${ghost ? ', sugerido' : ''}`}
-              className="aspect-square min-h-[44px] rounded-xl sm:rounded-2xl flex items-center justify-center transition-transform active:scale-95"
+              className="w-full h-full rounded-xl sm:rounded-2xl flex items-center justify-center transition-transform active:scale-95"
               style={{
                 background: ghost ? 'var(--primary-soft)' : '#1B6DD4', color: ghost ? 'var(--primary-text)' : '#FFFFFF',
                 outline: sel === d ? '3px solid var(--ink)' : undefined, outlineOffset: sel === d ? 2 : undefined,
               }}>
               <Icon className="w-5 h-5 sm:w-7 sm:h-7" aria-hidden />
             </button>
+            </div>
           )
         })}
       </div>

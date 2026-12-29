@@ -236,7 +236,7 @@ La portada (`app/(marketing)/page.tsx`) habla con el logo, no con tarjetas de la
 - **Cada sección tiene su propia forma y se puede tocar:** boletas, tira de días, frase, bolsillo, calendario, cuenta cortada en cuatro. Nunca texto a un lado y tarjeta al otro repetido.
 - **Color por bloque completo.** Azul abre y cierra, azul marino para el sueldo, dorado para quien llega por un arriendo. Acá el dorado es marca, no aviso; dentro de la app sigue significando «pronto».
 - **Una acción principal:** «Probar la demo», dorada sobre el azul.
-- **Un solo movimiento automático:** la primera boleta cae al bolsillo. Lo demás responde a la persona.
+- **Movimiento que explica, nunca decora:** la primera boleta cae al bolsillo y, al bajar, cuatro piezas muestran su mecanismo: el día avanza y cruza el cierre, el sueldo se vacía, los cobros caen en su día y la cuenta se parte en cuatro. Los textos no aparecen por scroll. Sin JS o con movimiento reducido todo se ve en su estado final, y apenas la persona toca algo, manda ella.
 - **Todo lo que se ve sin cuenta comparte este mundo:** encabezado azul, y las piezas de `components/site/Bolsillo.tsx` (`Estrella`, `BolsilloCierre`, `PaginaMensaje`). Ingreso y clave van en tarjeta sobre azul; un enlace vencido, una página que no existe o un error usan `PaginaMensaje`: qué pasó, qué hacer y una salida. Lo que ya es herramienta (demo, página del arriendo con enlace) sigue el sistema de la app.
 - Datos ficticios y rotulados como ejemplo; nunca la dueña ni la propiedad.
 
