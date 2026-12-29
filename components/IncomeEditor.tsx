@@ -141,8 +141,8 @@ export default function IncomeEditor({ userId, month, year, amount, description,
           inputMode="numeric"
           value={fmt(amtRaw)}
           onChange={e => setAmtRaw(e.target.value.replace(/\D/g, ''))}
-          placeholder="Monto"
-          className="w-full text-[13px] font-bold border px-2 py-1 outline-none"
+          placeholder="Monto" aria-label="Monto del sueldo"
+          className="w-full text-base font-bold border px-3 min-h-[44px] outline-none"
           style={{ color: 'var(--ink)', borderColor: 'var(--border)', background: 'var(--surface)', borderRadius: 10 }}
           onFocus={e => { e.currentTarget.style.borderColor = 'var(--primary)'; e.currentTarget.style.boxShadow = '0 0 0 3px var(--primary-soft)' }}
           onBlur={e =>  { e.currentTarget.style.borderColor = 'var(--border)';  e.currentTarget.style.boxShadow = 'none' }}
@@ -152,18 +152,18 @@ export default function IncomeEditor({ userId, month, year, amount, description,
           type="text"
           value={desc}
           onChange={e => setDesc(e.target.value)}
-          placeholder="Descripción (opcional)"
-          className="w-full text-[10px] border px-2 py-1 outline-none"
+          placeholder="Descripción (opcional)" aria-label="Descripción"
+          className="w-full text-base border px-3 min-h-[44px] outline-none"
           style={{ color: 'var(--ink-2)', borderColor: 'var(--border)', background: 'var(--surface)', borderRadius: 10 }}
           onFocus={e => { e.currentTarget.style.borderColor = 'var(--primary)'; e.currentTarget.style.boxShadow = '0 0 0 3px var(--primary-soft)' }}
           onBlur={e =>  { e.currentTarget.style.borderColor = 'var(--border)';  e.currentTarget.style.boxShadow = 'none' }}
           onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') cancel() }}
         />
-        {error && <p className="text-[9px]" style={{ color: 'var(--coral)' }}>{error}</p>}
+        {error && <p className="text-xs" style={{ color: 'var(--coral-ink)' }}>{error}</p>}
         <div className="flex gap-1">
           <button
             onClick={save} disabled={saving}
-            className="flex-1 flex items-center justify-center gap-1 py-1 text-[10px] font-semibold transition-colors disabled:opacity-60"
+            className="flex-1 flex items-center justify-center gap-1 min-h-[44px] text-xs font-semibold transition-colors disabled:opacity-60"
             style={{ background: 'var(--primary)', color: 'var(--primary-ink)', borderRadius: 8 }}
           >
             <Check className="w-3 h-3" /> Guardar
@@ -171,15 +171,15 @@ export default function IncomeEditor({ userId, month, year, amount, description,
           {amount && (
             <button
               onClick={clear} disabled={saving}
-              className="px-2 py-1 text-[10px] font-semibold transition-colors"
-              style={{ color: 'var(--coral)', borderRadius: 8 }}
+              className="px-2 min-h-[44px] text-xs font-semibold transition-colors"
+              style={{ color: 'var(--coral-ink)', borderRadius: 8 }}
             >
               Borrar
             </button>
           )}
           <button
-            onClick={cancel}
-            className="px-2 py-1 text-[10px] font-semibold transition-colors"
+            onClick={cancel} aria-label="Cancelar"
+            className="min-w-[44px] flex items-center justify-center px-2 min-h-[44px] text-xs font-semibold transition-colors"
             style={{ color: 'var(--ink-3)', borderRadius: 8 }}
           >
             <X className="w-3 h-3" />
@@ -189,16 +189,16 @@ export default function IncomeEditor({ userId, month, year, amount, description,
     ) : (
       <button
         onClick={openEditor}
-        className="w-full text-left flex items-start gap-1 group"
+        className="w-full min-h-[44px] text-left flex items-center gap-1 group"
       >
         <div className="flex-1 min-w-0">
           {amount
-            ? <p className="text-[15px] font-extrabold tabular-nums leading-tight" style={{ color: 'var(--ink)' }}>{formatCLP(amount)}</p>
-            : <p className="text-[12px] font-semibold" style={{ color: 'var(--ink-3)' }}>Toca para registrar</p>
+            ? <p className="text-xl font-extrabold tabular-nums leading-tight" style={{ color: 'var(--ink)' }}>{formatCLP(amount)}</p>
+            : <p className="text-sm font-semibold" style={{ color: 'var(--primary-text)' }}>Registrar sueldo</p>
           }
-          {description && <p className="text-[9px] mt-0.5 truncate" style={{ color: 'var(--ink-3)' }}>{description}</p>}
+          {description && <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--ink-3)' }}>{description}</p>}
         </div>
-        <Pencil className="w-3 h-3 mt-0.5 shrink-0 opacity-0 group-hover:opacity-60 transition-opacity" style={{ color: 'var(--ink-3)' }} />
+        <Pencil className="w-3 h-3 mt-0.5 shrink-0 opacity-60 group-hover:opacity-100 transition-opacity" style={{ color: 'var(--ink-3)' }} />
       </button>
     )
   }

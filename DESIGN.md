@@ -205,7 +205,7 @@ Generously rounded throughout — the system has no sharp corners outside of hai
 - **Mobile (`BottomNav`):** frosted glass (`backdrop-filter: blur(20px)` over a translucent `--surface`), active icon gets a `--primary-soft` chip behind it, FAB floats center with the Primary Action Glow.
 
 ### Page Hero
-- **One question per page:** each main section opens with a single `.hero-gradient` block that answers its question with one number (`/inicio`: how much have I spent, `/inversiones`: what is it worth, `/analisis`: how will the month close). A narrow `.card` beside it (310–340px on `lg:`) carries the breakdown. Never two heroes in one view.
+- **One question per page:** each main section opens with a single `.hero-gradient` block that answers its question with one number (`/inicio`: how much have I spent, `/inversiones`: what is it worth, `/analisis`: how will the month close; its Anual tab: how much has the year cost; its Patrimonio tab: how much do I have). A narrow `.card` beside it (310–340px on `lg:`) carries the breakdown. Never two heroes in one view.
 - **The hero may carry its own evidence:** in `/analisis` the figure sits on the month curve (`MonthHero`): this month in solid white, projection dashed, previous month in white at 50%, budget in `--gold-on-brand`. All on one CLP axis.
 
 ### Charts and proportion bars
@@ -213,6 +213,11 @@ Generously rounded throughout — the system has no sharp corners outside of hai
 - **The Split Is Not an Alert Rule.** Parts of a whole (spent / invested / left) use one blue ramp (`SPLIT_COLORS`), never coral or mint: spending your salary is not an emergency.
 - **Category color on dark:** `.cat-text` for icons and text, `.cat-bar` for bars. Both lighten the hue in dark mode; an inline `color: c.color` gets lost on the card.
 - **Stretched line charts:** SVG with `preserveAspectRatio="none"` and `vectorEffect="non-scaling-stroke"`; every label is HTML positioned in %, so type never distorts. Pointer and arrow keys read out one day at a time.
+
+- **The Written Outlier Rule.** An unusual month is said in words inside its cell ("3× lo habitual"), never painted gold: gold means attention soon, and a peak in the past needs none. Heat cells (`YearTable`) use one blue capped at 55% so the amount stays readable on dark.
+- **Asset types** use `ASSET_COLORS` (same blue ramp), always with the name and percentage beside each tone.
+- **Clipped bars say so.** When one extreme value would flatten the rest (`RateBars`), clip the bar, keep the real number on it, and add a line saying it is clipped.
+- **Bars per period on mobile:** prefer HTML bars or horizontal rows over an SVG scaled to the container, which shrinks its type below reading size at 375px.
 
 ### Grouped disclosures
 - Secondary readings that open on demand live as rows of one card (`SignalRow`: 40px badge, title, summary, chevron), never as a stack of full-width collapsed cards.

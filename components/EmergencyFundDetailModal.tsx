@@ -57,8 +57,9 @@ export default function EmergencyFundDetailModal({
     <>
       <button
         onClick={() => setOpen(true)}
-        className="text-sm font-semibold hover:opacity-70 transition-opacity"
-        style={{ color: 'var(--primary)' }}
+        aria-haspopup="dialog" aria-label="Ver el fondo de emergencia"
+        className="inline-flex items-center justify-end min-h-[44px] min-w-[44px] -my-3 text-sm font-semibold hover:opacity-75 transition-opacity"
+        style={{ color: 'var(--primary-text)' }}
       >
         Ver
       </button>
@@ -82,7 +83,7 @@ export default function EmergencyFundDetailModal({
                   {icon}
                 </div>
                 <div>
-                  <p className="text-[11px] font-bold" style={{ color: 'var(--ink-3)' }}>Fondo de emergencia</p>
+                  <p className="text-xs font-bold" style={{ color: 'var(--ink-3)' }}>Fondo de emergencia</p>
                   <p className="text-xl font-extrabold tabular-nums leading-tight"
                     style={{ fontFamily: 'Fredoka, sans-serif', color: coveredColor }}>
                     {fmtMonths(monthsCovered)} {monthsCovered === 1 ? 'mes cubierto' : 'meses cubiertos'}
@@ -92,7 +93,7 @@ export default function EmergencyFundDetailModal({
               <button
                 onClick={close}
                 aria-label="Cerrar"
-                className="w-8 h-8 flex items-center justify-center rounded-full transition-colors flex-shrink-0"
+                className="w-11 h-11 flex items-center justify-center rounded-full transition-colors flex-shrink-0"
                 style={{ background: 'var(--surface-2)', color: 'var(--ink-3)' }}
               >
                 <X className="w-4 h-4" />
@@ -101,7 +102,7 @@ export default function EmergencyFundDetailModal({
 
             <div className="px-5 py-5 space-y-4">
               {coveredLabel && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold"
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold"
                   style={{ background: 'var(--surface-2)', color: coveredColor }}>
                   <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ background: coveredColor }} />
                   {coveredLabel}
@@ -109,13 +110,13 @@ export default function EmergencyFundDetailModal({
               )}
 
               <div className="rounded-2xl px-3.5 py-3" style={{ background: 'var(--surface-2)' }}>
-                <p className="text-[11px] font-bold" style={{ color: 'var(--ink-3)' }}>Guardado hoy</p>
+                <p className="text-xs font-bold" style={{ color: 'var(--ink-3)' }}>Guardado hoy</p>
                 <p className="text-base font-extrabold tabular-nums mt-0.5" style={{ color: 'var(--ink)' }}>{formatCLP(totalSavings)}</p>
               </div>
 
               {goals.length > 0 ? (
                 <div className="space-y-2">
-                  <p className="text-[11px] font-bold" style={{ color: 'var(--ink-3)' }}>
+                  <p className="text-xs font-bold" style={{ color: 'var(--ink-3)' }}>
                     Cuánto necesitas en total
                   </p>
                   {goals.map(g => (
@@ -124,19 +125,19 @@ export default function EmergencyFundDetailModal({
                       border: g.done ? '1px solid rgba(31,190,141,0.2)' : undefined,
                     }}>
                       <div className="flex items-center justify-between">
-                        <p className="text-xs font-bold" style={{ color: g.done ? 'var(--mint)' : 'var(--ink-2)' }}>
+                        <p className="text-xs font-bold" style={{ color: g.done ? 'var(--mint-ink)' : 'var(--ink-2)' }}>
                           Meta {g.months} meses de gasto
                         </p>
-                        <p className="text-sm font-extrabold tabular-nums" style={{ color: g.done ? 'var(--mint)' : 'var(--ink)' }}>
+                        <p className="text-sm font-extrabold tabular-nums" style={{ color: g.done ? 'var(--mint-ink)' : 'var(--ink)' }}>
                           {formatCLP(g.target)}
                         </p>
                       </div>
-                      <p className="text-[11px] mt-1" style={{ color: g.done ? 'var(--mint)' : 'var(--ink-3)' }}>
+                      <p className="text-xs mt-1" style={{ color: g.done ? 'var(--mint-ink)' : 'var(--ink-3)' }}>
                         {g.done ? 'Meta lograda' : `faltan ${formatCLP(g.missing)}`}
                       </p>
                     </div>
                   ))}
-                  <p className="text-[10px]" style={{ color: 'var(--ink-3)' }}>
+                  <p className="text-xs" style={{ color: 'var(--ink-3)' }}>
                     Meta = {formatCLP(avgMonthlyExpense!)} (tu gasto promedio mensual) × meses.
                   </p>
                 </div>

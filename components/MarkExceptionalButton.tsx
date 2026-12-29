@@ -42,15 +42,15 @@ export default function MarkExceptionalButton({
       onClick={handleClick}
       disabled={state === 'loading' || state === 'done'}
       className={cn(
-        'text-xs font-semibold flex items-center gap-1 transition-opacity',
+        'text-xs font-semibold flex items-center gap-1 min-h-[44px] -my-2 transition-opacity',
         state === 'loading' ? 'opacity-60 cursor-wait' : state === 'done' ? '' : 'hover:opacity-70'
       )}
-      style={{ color: state === 'done' ? 'var(--mint)' : state === 'error' ? 'var(--coral)' : 'var(--primary)' }}
+      style={{ color: state === 'done' ? 'var(--mint-ink)' : state === 'error' ? 'var(--coral-ink)' : 'var(--primary-text)' }}
     >
       {state === 'done'
         ? <><Check className="w-3 h-3" /> Marcado como único</>
         : state === 'error'
-          ? 'No se pudo — intenta de nuevo'
+          ? 'No se pudo, intenta de nuevo'
           : state === 'loading'
             ? 'Marcando…'
             : label}

@@ -1,13 +1,18 @@
+import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { PiggyBank, ShieldCheck, ArrowRight, CalendarClock, Gem, TrendingUp, Timer, Landmark, DollarSign, AlertTriangle } from 'lucide-react'
+import { ArrowRight, TrendingUp, Timer, Landmark, DollarSign, AlertTriangle, ShieldCheck } from 'lucide-react'
 import { formatCLP } from '@/lib/utils'
 import type { NetWorthResult, NetWorthHistoryPoint } from '@/lib/net-worth'
+import type { GainResult, LiquidityBucket, ActiveLease } from '@/lib/patrimonio-insights'
+import type { SharedPosition } from '@/lib/shared-position'
 import RefreshStocksButton from './RefreshStocksButton'
 import InfoTap from './InfoTap'
 import PatrimonioDetailSheet from './PatrimonioDetailSheet'
 import CategoryDetailModal from './CategoryDetailModal'
 import EmergencyFundDetailModal from './EmergencyFundDetailModal'
-import NetWorthChart from './NetWorthChart'
+import { GainCard, LiquidityCard, OtherBalancesCard } from './PatrimonioExtras'
+import NetWorthHero from './analisis/NetWorthHero'
+import { ASSET_COLORS, SPLIT_COLORS } from './analisis/SalarySplitCard'
 import { MONTH_SHORT, MONTH_LONG, fmtDayShort, fmtDayLong } from '@/lib/chart-axis'
 
 export interface RatePoint {
@@ -41,7 +46,11 @@ export interface EmergencyFundItem {
 }
 
 interface Props {
-  afterNetWorth?: React.ReactNode  // se renderiza justo bajo la tarjeta de patrimonio neto
+  highlights: ReactNode            // "Lo importante hoy", justo bajo el héroe
+  gain: GainResult | null
+  ladder: LiquidityBucket[]
+  rentals: ActiveLease[]
+  shared: SharedPosition | null
   contributedThisMonth?: number    // CLP aportados este mes a la billetera USD (no es rendimiento)
   ratePoints: RatePoint[]          // 12 puntos, más antiguo → más reciente
   currentRate: number | null       // % del mes seleccionado
@@ -83,65 +92,102 @@ interface Props {
   netWorthHistory: NetWorthHistoryPoint[]
 }
 
-/** Mini gráfico SVG de barras +/- para la tasa de ahorro, con mes bajo cada
- * barra y el % encima (sep 2026 — antes solo se veía la forma, había que
- * adivinar si una barra era 45% o 60%). */
-function RateBars({ points }: { points: RatePoint[] }) {
-  // viewBox ancho para que la tipografía NO se agigante al estirarse al contenedor
-  const W = 560, gap = 8
-  const n = points.length
-  const barW = (W - gap * (n - 1)) / n
-
-  const values = points.map(p => p.rate).filter((r): r is number => r !== null)
-  const posMax = Math.max(...values.map(v => Math.max(v, 0)), 10)
-  const negMax = Math.max(...values.map(v => Math.max(-v, 0)), 0)
-  const topPad = 13                 // espacio para el % sobre las barras positivas
-  const negPad = negMax > 0 ? 13 : 0 // espacio para el % bajo las negativas
-  const monthPad = 16
-  const plotH = 70
-  const H = topPad + plotH + negPad + monthPad
-  const scale  = plotH / (posMax + negMax || 1)
-  const baseY  = topPad + posMax * scale
-
-  return (
-    <svg width="100%" viewBox={`0 0 ${W} ${H}`} className="block" aria-hidden="true">
-      <line x1={0} y1={baseY} x2={W} y2={baseY} stroke="var(--border)" strokeWidth="1" strokeDasharray="3 3" />
-      {points.map((p, i) => {
-        const x = i * (barW + gap)
-        const isLast = i === points.length - 1
-        const label = (
-          <text key={`l${i}`} x={x + barW / 2} y={H - 4} fontSize="9" fontWeight="600"
-            fill={isLast ? 'var(--ink-2)' : 'var(--ink-3)'} textAnchor="middle" style={{ textTransform: 'capitalize' }}>
-            {p.label}
-          </text>
-        )
-        if (p.rate === null) {
-          return [
-            <rect key={i} x={x} y={baseY - 2} width={barW} height={2} rx={1} fill="var(--border)" />,
-            label,
-          ]
-        }
-        const h = Math.max(Math.abs(p.rate) * scale, 2)
-        const y = p.rate >= 0 ? baseY - h : baseY
-        const color = p.rate >= 0 ? 'var(--mint)' : 'var(--coral)'
-        return [
-          <rect key={i} x={x} y={y} width={barW} height={h} rx={2} fill={color}
-            opacity={isLast ? 1 : 0.55 + (i / points.length) * 0.4} />,
-          <text key={`v${i}`} x={x + barW / 2} y={p.rate >= 0 ? y - 3.5 : y + h + 10}
-            fontSize="9" fontWeight="700" fill={color} textAnchor="middle">
-            {p.rate}%{isLast ? '*' : ''}
-          </text>,
-          label,
-        ]
-      })}
-    </svg>
-  )
-}
-
 // Se trunca (no se redondea): 2,96 meses no debe mostrarse como "3,0" cuando el
 // hito de 3 meses todavía "falta $45.486".
 function fmtMonths(v: number): string {
   return (Math.floor(v * 10) / 10).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+}
+
+/**
+ * Tasa de ahorro mes a mes en HTML (no SVG escalado: a 375px la letra quedaba
+ * ilegible). Un déficit mayor que el mejor ahorro se recorta para no aplastar
+ * al resto; su cifra real queda escrita igual.
+ */
+function RateBars({ points }: { points: RatePoint[] }) {
+  const values = points.map(p => p.rate).filter((r): r is number => r !== null)
+  const posMax = Math.max(...values, 10)
+  const worst = Math.max(...values.map(v => -v), 0)
+  const negMax = Math.min(worst, posMax * 0.6)
+  const PLOT = 96
+  const posH = Math.round(PLOT * posMax / (posMax + negMax))
+  const negH = PLOT - posH
+  const text = points.filter(p => p.rate !== null).map(p => `${p.label} ${p.rate}%`).join(', ')
+
+  return (
+    <div role="img" aria-label={`Tasa de ahorro por mes: ${text}`}>
+      <div className="flex gap-1 sm:gap-2" aria-hidden>
+        {points.map((p, i) => {
+          const isLast = i === points.length - 1
+          const r = p.rate
+          const color = r !== null && r < 0 ? 'var(--ink-3)' : isLast ? 'var(--primary)' : SPLIT_COLORS.invested
+          return (
+            <div key={i} className="flex-1 min-w-0 text-center text-[11px] tabular-nums" style={{ color: isLast ? 'var(--ink)' : 'var(--ink-2)' }}>
+              <div className="flex flex-col justify-end" style={{ height: posH + 18 }}>
+                {r !== null && r >= 0 && <><span className="font-semibold leading-[18px]">{r}</span><span className="block rounded-t-md" style={{ height: Math.max((r / posMax) * posH, 2), background: color }} /></>}
+                {r === null && <span className="block" style={{ height: 2, background: 'var(--border)' }} />}
+              </div>
+              {negMax > 0 && (
+                <div style={{ height: negH + 18 }}>
+                  {r !== null && r < 0 && <><span className="block rounded-b-md" style={{ height: Math.max((Math.min(-r, negMax) / negMax) * negH, 2), background: color }} /><span className="font-semibold leading-[18px]">−{-r}</span></>}
+                </div>
+              )}
+              <span className={`block capitalize mt-1 ${isLast ? 'font-bold' : ''}`}>{p.label}</span>
+            </div>
+          )
+        })}
+      </div>
+      {worst > negMax && <p className="text-xs mt-2" style={{ color: 'var(--ink-2)' }}>La barra más baja está recortada; el número es el real.</p>}
+    </div>
+  )
+}
+
+function CardHead({ title, sub, action }: { title: string; sub: string; action?: ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <div>
+        <h2 className="text-sm font-bold" style={{ fontFamily: 'inherit', color: 'var(--ink)' }}>{title}</h2>
+        <p className="text-xs mt-0.5" style={{ color: 'var(--ink-2)' }}>{sub}</p>
+      </div>
+      {action}
+    </div>
+  )
+}
+
+const LINK = 'inline-flex items-center justify-end min-h-[44px] min-w-[44px] -my-3 text-sm font-semibold hover:opacity-75 transition-opacity'
+
+function Line({ label, note, value, dim }: { label: ReactNode; note?: string; value: string; dim?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-2">
+      <dt className="text-sm min-w-0" style={{ color: 'var(--ink-2)' }}>
+        {label}{note && <span className="block text-xs">{note}</span>}{dim && <span className="block text-xs">No cuenta en el fondo</span>}
+      </dt>
+      <dd className="text-sm font-bold tabular-nums flex-shrink-0" style={{ color: dim ? 'var(--ink-2)' : 'var(--ink)' }}>{value}</dd>
+    </div>
+  )
+}
+
+function Chip({ tone, children }: { tone: 'mint' | 'gold' | 'neutral'; children: ReactNode }) {
+  const st = {
+    mint: { background: 'rgba(31,190,141,0.14)', color: 'var(--mint-ink)' },
+    gold: { background: 'rgba(255,194,60,0.15)', color: 'var(--gold-ink)' },
+    neutral: { background: 'var(--surface-2)', color: 'var(--ink-2)' },
+  }[tone]
+  return <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold" style={st}>{children}</span>
+}
+
+function EmptyNote({ title, text, href, cta }: { title: string; text: string; href?: string; cta?: string }) {
+  return (
+    <div className="mt-4">
+      <p className="text-sm font-semibold" style={{ color: 'var(--ink)' }}>{title}</p>
+      <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--ink-2)' }}>{text}</p>
+      {href && (
+        <Link href={href} className="inline-flex items-center gap-1.5 mt-3 px-4 min-h-[44px] rounded-xl text-sm font-bold transition-opacity hover:opacity-85"
+          style={{ background: 'var(--primary-soft)', color: 'var(--primary-text)' }}>
+          {cta} <ArrowRight className="w-3.5 h-3.5" aria-hidden />
+        </Link>
+      )}
+    </div>
+  )
 }
 
 export default function PatrimonioCards({
@@ -151,50 +197,27 @@ export default function PatrimonioCards({
   projectedRate, dayOfMonth, isCurrentMonth,
   commitMonths, commitNext, commitRatio,
   cuotasPendingTotal, fixedMonthlyTotal, cardNextTotal, freeMonthLabel,
-  netWorth, committedDebtTotal, stockTickers, netWorthHistory, contributedThisMonth = 0, afterNetWorth,
+  netWorth, committedDebtTotal, stockTickers, netWorthHistory, contributedThisMonth = 0,
+  highlights, gain, ladder, rentals, shared,
 }: Props) {
   const hasRateData = ratePoints.some(p => p.rate !== null) || currentRate !== null
   const hasSavings  = savingsCount > 0
 
-  // Colores del fondo de emergencia según la regla 3–6 meses
-  const coveredColor = monthsCovered === null ? 'var(--ink-3)'
-    : monthsCovered >= 3 ? 'var(--mint)'
-    : monthsCovered >= 1 ? 'var(--gold)'
-    : 'var(--coral)'
-  const coveredBg = monthsCovered === null ? 'rgba(148,163,184,0.15)'
-    : monthsCovered >= 3 ? 'rgba(31,190,141,0.14)'
-    : monthsCovered >= 1 ? 'rgba(255,194,60,0.15)'
-    : 'rgba(255,111,97,0.14)'
   const coveredLabel = monthsCovered === null ? null
     : monthsCovered >= 6 ? 'Fondo completo'
     : monthsCovered >= 3 ? 'En zona segura'
     : monthsCovered >= 1 ? 'En construcción'
-    : 'Fondo inicial'
+    : 'Recién empieza'
   const coveredPct = monthsCovered !== null ? Math.min(monthsCovered / 6, 1) * 100 : 0
 
   // Para el mes en curso la cifra principal es la PROYECCIÓN al cierre:
   // al día 5 casi no hay gastos y la tasa cruda (~98%) engaña.
-  const displayRate = isCurrentMonth
-    ? (projectedRate ?? null)
-    : currentRate
-  const tooEarly = isCurrentMonth && projectedRate === null
-  const rateColor = displayRate === null ? 'var(--ink-3)'
-    : displayRate >= 0 ? 'var(--mint)' : 'var(--coral)'
+  const displayRate = isCurrentMonth ? (projectedRate ?? null) : currentRate
+  const month = monthLabel.toLowerCase()
+  const prevMonth = prevMonthLabel.toLowerCase()
 
-  // Semáforo de deuda comprometida (regla ~35% del ingreso)
+  // Deuda comprometida (regla ~35% del ingreso)
   const hasCommit = commitMonths.some(m => m.total > 0)
-  const ratioColor = commitRatio === null ? 'var(--ink-3)'
-    : commitRatio > 35 ? 'var(--coral)'
-    : commitRatio >= 20 ? 'var(--gold)'
-    : 'var(--mint)'
-  const ratioBg = commitRatio === null ? 'rgba(148,163,184,0.15)'
-    : commitRatio > 35 ? 'rgba(255,111,97,0.14)'
-    : commitRatio >= 20 ? 'rgba(255,194,60,0.15)'
-    : 'rgba(31,190,141,0.14)'
-  const ratioLabel = commitRatio === null ? null
-    : commitRatio > 35 ? 'Compromiso alto'
-    : commitRatio >= 20 ? 'Compromiso moderado'
-    : 'Compromiso holgado'
   const maxCommit = Math.max(...commitMonths.map(m => m.total), 1)
 
   // F4: patrimonio neto
@@ -214,15 +237,15 @@ export default function PatrimonioCards({
     ? Math.round((nwDelta / nwPrev.total_clp) * 1000) / 10
     : null
   const nwBreakdown = nw ? [
-    { key: 'stocks_clp' as const,   label: 'Acciones',  value: nw.current.stocks_clp,   color: 'var(--primary)', Icon: TrendingUp, href: '/inversiones', ctaLabel: 'Ver acciones', isTransit: false },
+    { key: 'stocks_clp' as const,   label: 'Acciones',  value: nw.current.stocks_clp,   color: ASSET_COLORS.stocks_clp, Icon: TrendingUp, href: '/inversiones', ctaLabel: 'Ver acciones', isTransit: false },
     // Ago 2026 (ROADMAP-ahorro-depositos.md, A3/A4): Ahorro y Depósitos
     // fusionaron en una sola vista (?view=ahorro) — cada card apunta a su
     // ancla (#ahorro / #depositos) para no dejar a Cas arriba de todo.
-    { key: 'deposits_clp' as const, label: 'Depósitos', value: nw.current.deposits_clp, color: 'var(--gold)',    Icon: Timer,      href: '/inversiones?view=ahorro#depositos', ctaLabel: 'Ver depósitos', isTransit: false },
-    { key: 'savings_clp' as const,  label: 'Ahorro',    value: nw.current.savings_clp,  color: 'var(--mint)',    Icon: Landmark,   href: '/inversiones?view=ahorro#ahorro', ctaLabel: 'Ver ahorro', isTransit: false },
+    { key: 'deposits_clp' as const, label: 'Depósitos', value: nw.current.deposits_clp, color: ASSET_COLORS.deposits_clp, Icon: Timer,      href: '/inversiones?view=ahorro#depositos', ctaLabel: 'Ver depósitos', isTransit: false },
+    { key: 'savings_clp' as const,  label: 'Ahorro',    value: nw.current.savings_clp,  color: ASSET_COLORS.savings_clp, Icon: Landmark,   href: '/inversiones?view=ahorro#ahorro', ctaLabel: 'Ver ahorro', isTransit: false },
     // Bug detectado de paso: "Dólares" apuntaba a Ahorro en vez de Billetera.
     // isTransit: es plata en tránsito hacia acciones, no rendimiento.
-    { key: 'usd_clp' as const,      label: 'Dólares',   value: nw.current.usd_clp ?? 0, color: '#A78BFA',        Icon: DollarSign, href: '/inversiones?view=billetera', ctaLabel: 'Ver billetera', isTransit: true },
+    { key: 'usd_clp' as const,      label: 'Dólares',   value: nw.current.usd_clp ?? 0, color: ASSET_COLORS.usd_clp, Icon: DollarSign, href: '/inversiones?view=billetera', ctaLabel: 'Ver billetera', isTransit: true },
   ].filter(b => b.value > 0) : []
   const nwTotal = nw?.current.total_clp ?? 0
   const sharePct = (v: number) => nwTotal > 0 ? Math.round((v / nwTotal) * 100) : 0
@@ -255,522 +278,225 @@ export default function PatrimonioCards({
   // P1: neto real = bruto − deuda ya contraída (cuotas pendientes + tarjeta por facturar)
   const netReal = nw ? nw.current.total_clp - committedDebtTotal : null
 
+
+  const facts = [
+    ...(committedDebtTotal > 0 && netReal !== null ? [{ label: 'Descontando lo que ya debes', value: `${netReal < 0 ? '−' : ''}${formatCLP(Math.abs(netReal))}` }] : []),
+    ...(isCurrentMonth && contributedThisMonth > 0 ? [
+      { label: 'Aportaste este mes', value: formatCLP(contributedThisMonth) },
+      ...(nwDelta !== null ? [{ label: 'Rendimiento y otros', value: `${nwDelta - contributedThisMonth >= 0 ? '+' : '−'}${formatCLP(Math.abs(nwDelta - contributedThisMonth))}` }] : []),
+    ] : nwDrivers.map(d => ({ label: d.label, value: `${d.delta >= 0 ? '+' : '−'}${formatCLP(Math.abs(d.delta))}` }))),
+  ]
+  const milestone = avgMonthlyExpense !== null && monthsCovered !== null && monthsCovered < 6
+    ? { months: monthsCovered < 3 ? 3 : 6, missing: (monthsCovered < 3 ? 3 : 6) * avgMonthlyExpense - totalSavings }
+    : null
+
   return (
-    <div className="mb-5">
-      <div className="flex items-center gap-2 mb-3">
-        <h2 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Construcción de patrimonio</h2>
-      </div>
-
-      {/* ── Card 0: Patrimonio neto (F4) ──────────────────────────────────── */}
+    <div className="space-y-5">
       {nw && (
-        <div className="card p-4 lg:p-5 mb-3">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-                style={{ background: 'var(--primary-soft)' }}>
-                <Gem className="w-4 h-4" style={{ color: 'var(--primary)' }} />
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <NetWorthHero
+            total={nw.current.total_clp}
+            delta={nwDelta !== null && nwPrev ? { amount: nwDelta, pct: nwDeltaPct, prevMonth: MONTH_LONG[nwPrev.month - 1] } : null}
+            points={nwPoints}
+            facts={facts}
+            detail={
+              <PatrimonioDetailSheet
+                key="detail"
+                history={netWorthHistory}
+                snapshots={nw.snapshots}
+                current={nw.current}
+                committedDebtTotal={committedDebtTotal}
+              />
+            }
+          />
+
+          <section className="card p-5 min-w-0 flex flex-col">
+            <h2 className="text-sm font-bold" style={{ fontFamily: 'inherit', color: 'var(--ink)' }}>En qué lo tienes</h2>
+            {nwBreakdown.length > 1 && (
+              <div className="flex h-3 gap-0.5 rounded-full overflow-hidden mt-4" aria-hidden>
+                {nwBreakdown.map(b => <div key={b.key} style={{ width: `${(b.value / nwTotal) * 100}%`, background: b.color }} />)}
               </div>
-              <div>
-                <p className="text-sm font-bold leading-tight" style={{ color: 'var(--ink)' }}>Patrimonio neto</p>
-                <p className="text-[10px] mt-0.5" style={{ color: 'var(--ink-3)' }}>Todo lo que tienes invertido y ahorrado, sumado</p>
-              </div>
+            )}
+            <div className="mt-3 lg:flex-1 lg:flex lg:flex-col lg:justify-around">
+              {nwBreakdown.map(({ key, label, value, color, Icon, href, ctaLabel, isTransit }) => {
+                const prevValue = nwPrev ? nwPrev[key] : null
+                const delta = !isTransit && prevValue !== null ? value - prevValue : null
+                const deltaPct = delta !== null && prevValue! > 0 ? Math.round((delta / prevValue!) * 1000) / 10 : null
+                return (
+                  <CategoryDetailModal
+                    key={key}
+                    label={label}
+                    value={value}
+                    share={sharePct(value)}
+                    color={color}
+                    icon={<Icon className="w-4 h-4" style={{ color: 'var(--primary-text)' }} aria-hidden />}
+                    href={href}
+                    ctaLabel={ctaLabel}
+                    delta={delta}
+                    deltaPct={deltaPct}
+                    isTransit={isTransit}
+                    items={itemsByKey[key]}
+                    prevLabel={nwPrev ? MONTH_LONG[nwPrev.month - 1] : null}
+                  />
+                )
+              })}
             </div>
-            <PatrimonioDetailSheet
-              history={netWorthHistory}
-              snapshots={nw.snapshots}
-              current={nw.current}
-              committedDebtTotal={committedDebtTotal}
-            />
-          </div>
-
-          <div className="lg:grid lg:gap-6 lg:items-start space-y-4 lg:space-y-0" style={{ gridTemplateColumns: '260px 1fr' }}>
-
-            {/* Izquierda: total + delta + desglose */}
-            <div>
-              <p className="text-3xl font-extrabold tabular-nums leading-none"
-                style={{ fontFamily: 'Fredoka, sans-serif', color: 'var(--ink)' }}>
-                {formatCLP(nw.current.total_clp)}
-              </p>
-              {nwDelta !== null && nwPrev ? (
-                <>
-                  <p className="text-[11px] mt-1.5 font-semibold tabular-nums"
-                    style={{ color: nwDelta >= 0 ? 'var(--mint)' : 'var(--coral)' }}>
-                    {nwDelta >= 0 ? '+' : '−'}{formatCLP(Math.abs(nwDelta))}
-                    {nwDeltaPct !== null && ` (${nwDelta >= 0 ? '+' : ''}${nwDeltaPct}%)`} vs cierre de {MONTH_LONG[nwPrev.month - 1]}
-                  </p>
-                  {isCurrentMonth && contributedThisMonth > 0 && (
-                    <p className="text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-2)' }}>
-                      Aportaste {formatCLP(contributedThisMonth)} · rendimiento y otros movimientos:{' '}
-                      <span className="font-semibold" style={{ color: nwDelta - contributedThisMonth >= 0 ? 'var(--mint-ink)' : 'var(--coral-ink)' }}>
-                        {nwDelta - contributedThisMonth >= 0 ? '+' : '−'}{formatCLP(Math.abs(nwDelta - contributedThisMonth))}
-                      </span>
-                    </p>
-                  )}
-                  {nwDrivers.length > 0 && !(isCurrentMonth && contributedThisMonth > 0) && (
-                    <p className="text-[10px] mt-0.5 tabular-nums" style={{ color: 'var(--ink-3)' }}>
-                      {nwDrivers.map((d, i) => (
-                        <span key={d.key}>
-                          {i > 0 && ' · '}
-                          {d.label} {d.delta >= 0 ? '+' : '−'}{formatCLP(Math.abs(d.delta))}
-                        </span>
-                      ))}
-                      {' '}— incluye aportes nuevos, no es solo rendimiento
-                    </p>
-                  )}
-                </>
-              ) : (
-                <p className="text-[11px] mt-1.5" style={{ color: 'var(--ink-3)' }}>
-                  Primer registro: desde ahora tu evolución se guarda mes a mes.
-                </p>
-              )}
-
-              {/* P1: neto real — resta lo que ya debes (cuotas + tarjeta por facturar) */}
-              {committedDebtTotal > 0 && netReal !== null && (
-                <div className="flex items-center justify-between rounded-2xl px-3 py-2.5 mt-3"
-                  style={{ background: 'var(--surface-2)' }}>
-                  <div>
-                    <p className="text-[11px] font-bold" style={{ color: 'var(--ink-3)' }}>Neto real</p>
-                    <p className="text-[10px] mt-0.5" style={{ color: 'var(--ink-3)' }}>
-                      Bruto − {formatCLP(committedDebtTotal)} ya comprometidos
-                    </p>
-                  </div>
-                  <p className="text-base font-extrabold tabular-nums"
-                    style={{ color: netReal >= 0 ? 'var(--ink)' : 'var(--coral)' }}>
-                    {formatCLP(netReal)}
-                  </p>
-                </div>
-              )}
-
-              {/* Composición: de un vistazo cuánto pesa cada tipo de activo
-                  (sep 2026) — antes había que sumar mentalmente las filas. */}
-              {nwBreakdown.length > 1 && (
-                <div className="flex h-2 rounded-full overflow-hidden mt-3 gap-0.5" aria-hidden="true">
-                  {nwBreakdown.map(b => (
-                    <div key={b.key} style={{ width: `${(b.value / nwTotal) * 100}%`, background: b.color }} />
-                  ))}
-                </div>
-              )}
-
-              <div className="space-y-2 mt-3">
-                {nwBreakdown.map(({ key, label, value, color, Icon, href, ctaLabel, isTransit }) => {
-                  const prevValue = nwPrev ? nwPrev[key] : null
-                  const delta = !isTransit && prevValue !== null ? value - prevValue : null
-                  const deltaPct = delta !== null && prevValue! > 0 ? Math.round((delta / prevValue!) * 1000) / 10 : null
-                  return (
-                    <CategoryDetailModal
-                      key={key}
-                      label={label}
-                      value={value}
-                      share={sharePct(value)}
-                      icon={<Icon className="w-3.5 h-3.5" style={{ color }} />}
-                      href={href}
-                      ctaLabel={ctaLabel}
-                      delta={delta}
-                      deltaPct={deltaPct}
-                      isTransit={isTransit}
-                      items={itemsByKey[key]}
-                      prevLabel={nwPrev ? MONTH_LONG[nwPrev.month - 1] : null}
-                    />
-                  )
-                })}
-              </div>
-              {!nw.stocksPriced && (
-                <div className="flex items-center gap-2 flex-wrap mt-3">
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full"
-                    style={{ background: 'rgba(255,194,60,0.15)', color: 'var(--gold)' }}>
-                    <AlertTriangle className="w-2.5 h-2.5" /> Acciones no sumadas
-                  </span>
-                  <span className="text-[11px]" style={{ color: 'var(--ink-3)' }}>
-                    falta el precio de mercado en caché
-                  </span>
+            {!nw.stocksPriced && (
+              <div className="mt-3 text-xs" style={{ color: 'var(--ink-2)' }}>
+                <span className="inline-flex items-center gap-1 font-semibold px-2.5 py-1 rounded-full" style={{ background: 'rgba(255,194,60,0.15)', color: 'var(--gold-ink)' }}>
+                  <AlertTriangle className="w-3 h-3" aria-hidden /> Acciones no sumadas
+                </span>
+                <span className="flex items-center gap-x-2 flex-wrap mt-1">
+                  Falta su precio de mercado.
                   {stockTickers.length > 0
                     ? <RefreshStocksButton tickers={stockTickers} />
-                    : <Link href="/inversiones" className="text-[11px] font-semibold underline hover:opacity-70" style={{ color: 'var(--gold)' }}>Abre Acciones</Link>}
-                </div>
-              )}
-            </div>
-
-            {/* Derecha: evolución */}
-            <div>
-              {nwPoints.length >= 2 ? (
-                <NetWorthChart points={nwPoints} />
-              ) : (
-                <div className="rounded-2xl px-4 py-6 text-center h-full flex flex-col justify-center" style={{ background: 'var(--surface-2)' }}>
-                  <p className="text-xs font-bold" style={{ color: 'var(--ink)' }}>Tu gráfico se está construyendo</p>
-                  <p className="text-[11px] mt-1 leading-relaxed" style={{ color: 'var(--ink-3)' }}>
-                    Cada mes guardamos una foto de tu patrimonio. Desde el próximo mes verás aquí la curva de crecimiento.
-                  </p>
-                </div>
-              )}
-            </div>
-
-          </div>
+                    : <Link href="/inversiones" className="inline-flex items-center min-h-[44px] font-semibold underline underline-offset-2" style={{ color: 'var(--primary-text)' }}>Abrir Acciones</Link>}
+                </span>
+              </div>
+            )}
+          </section>
         </div>
       )}
 
-      {afterNetWorth}
+      {highlights}
 
-      <div className="grid gap-3 lg:grid-cols-2 lg:items-stretch">
-
-        {/* ── Card 1: Tasa de ahorro ─────────────────────────────────────── */}
-        <div className="card p-4 lg:p-5 h-full flex flex-col">
-          {/* Header dentro de la card */}
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-                style={{ background: 'rgba(31,190,141,0.15)' }}>
-                <PiggyBank className="w-4 h-4" style={{ color: 'var(--mint)' }} />
-              </div>
-              <div>
-                <p className="text-sm font-bold leading-tight" style={{ color: 'var(--ink)' }}>Tasa de ahorro</p>
-                <p className="text-[10px] mt-0.5" style={{ color: 'var(--ink-3)' }}>% del ingreso que no gastaste</p>
-              </div>
-            </div>
-            <Link href="/ingresos" className="text-sm font-semibold hover:opacity-70 transition-opacity" style={{ color: 'var(--primary)' }}>
-              Ver
-            </Link>
-          </div>
-
-          {hasRateData ? (
-            <>
-              {/* Cifra del mes: proyección si el mes va en curso, real si ya cerró */}
-              <div className="flex items-baseline gap-2">
-                <p className="text-3xl font-extrabold tabular-nums leading-none"
-                  style={{ fontFamily: 'Fredoka, sans-serif', color: rateColor }}>
-                  {displayRate !== null ? `${displayRate}%` : '—'}
+      {/* Dos columnas independientes: cada una apila sus tarjetas sin dejar huecos */}
+      <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+        <div className="space-y-5 min-w-0">
+          <section className="card p-4 lg:p-6">
+            <CardHead title="Tasa de ahorro" sub="Parte del ingreso que no gastaste"
+              action={<Link href="/ingresos" className={LINK} style={{ color: 'var(--primary-text)' }}>Ver<span className="sr-only"> ingresos</span></Link>} />
+            {hasRateData ? (
+              <>
+                <div className="flex items-baseline gap-2 mt-4">
+                  <p className="text-3xl font-extrabold tabular-nums leading-none" style={{ color: displayRate !== null && displayRate < 0 ? 'var(--coral-ink)' : 'var(--ink)' }}>
+                    {displayRate !== null ? `${displayRate}%` : '—'}
+                  </p>
+                  {displayRate !== null && (
+                    <span className="text-xs font-semibold inline-flex items-center gap-1" style={{ color: 'var(--ink-2)' }}>
+                      {isCurrentMonth ? 'proyectado al cierre' : `en ${month}`}
+                      {isCurrentMonth && <InfoTap explanation="Con el mes en curso, estimamos cómo cerraría tu tasa de ahorro si el ritmo de gasto se mantiene igual." />}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs mt-2 leading-relaxed tabular-nums" style={{ color: 'var(--ink-2)' }}>
+                  {isCurrentMonth
+                    ? displayRate === null
+                      ? `Es ${dayOfMonth} de ${month}: con tan pocos días de gastos todavía no hay una proyección confiable.`
+                      : `Del sueldo de ${prevMonth}.${avg6 !== null ? ` ${displayRate >= avg6 ? 'Sobre' : 'Bajo'} tu promedio de 6 meses.` : ''}`
+                    : currentSaved === null ? `Sin ingreso registrado en ${prevMonth}`
+                      : currentSaved >= 0 ? `Guardaste ${formatCLP(currentSaved)} del sueldo de ${prevMonth}`
+                      : `Gastaste ${formatCLP(Math.abs(currentSaved))} más que el sueldo de ${prevMonth}`}
                 </p>
-                {displayRate !== null && (
-                  <span className="text-[11px] font-bold inline-flex items-center gap-1" style={{ color: rateColor }}>
-                    {isCurrentMonth
-                      ? 'proyectado al cierre'
-                      : `${displayRate >= 0 ? 'ahorrado' : 'déficit'} en ${monthLabel.toLowerCase()}`}
-                    {isCurrentMonth && (
-                      <InfoTap explanation="Con el mes en curso, estimamos cómo cerraría tu tasa de ahorro si el ritmo de gasto se mantiene igual." />
-                    )}
-                  </span>
-                )}
-              </div>
-              {isCurrentMonth ? (
-                tooEarly ? (
-                  <p className="text-[11px] mt-1" style={{ color: 'var(--ink-3)' }}>
-                    Recién empieza {monthLabel.toLowerCase()} (día {dayOfMonth}): con pocos días de gastos
-                    todavía no se puede proyectar una tasa confiable.
-                  </p>
-                ) : (
-                  <p className="text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-3)' }}>
-                    A este ritmo cierras {monthLabel.toLowerCase()} guardando{' '}
-                    <span className="font-bold" style={{ color: rateColor }}>{displayRate}%</span> del sueldo de {prevMonthLabel.toLowerCase()}
-                    {avg6 !== null && displayRate !== null && (
-                      <> — {displayRate >= avg6
-                        ? <span style={{ color: 'var(--mint)' }}>sobre tu promedio de 6 meses ({avg6}%)</span>
-                        : <>bajo tu promedio de 6 meses ({avg6}%)</>}</>
-                    )}.
-                  </p>
-                )
-              ) : (
-                <p className="text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-3)' }}>
-                  {currentSaved !== null
-                    ? currentSaved >= 0
-                      ? <>Guardaste <span className="font-bold" style={{ color: 'var(--mint)' }}>{formatCLP(currentSaved)}</span> del sueldo de {prevMonthLabel.toLowerCase()}</>
-                      : <>Gastaste <span className="font-bold" style={{ color: 'var(--coral)' }}>{formatCLP(Math.abs(currentSaved))}</span> más que el sueldo de {prevMonthLabel.toLowerCase()}</>
-                    : `Sin ingreso registrado en ${prevMonthLabel.toLowerCase()}`}
-                </p>
-              )}
-
-              {/* Histórico 12 meses */}
-              <div className="mt-4">
-                <RateBars points={ratePoints} />
-                {isCurrentMonth && displayRate !== null && (
-                  <p className="text-[9px] mt-1 text-right" style={{ color: 'var(--ink-3)' }}>* proyección al cierre</p>
-                )}
-              </div>
-
-              {/* Promedios móviles — filas inset */}
-              <div className="grid grid-cols-2 gap-2 mt-3">
-                <div className="rounded-2xl px-3 py-2.5" style={{ background: 'var(--surface-2)' }}>
-                  <p className="text-[11px] font-bold" style={{ color: 'var(--ink-3)' }}>Promedio 6m</p>
-                  <p className="text-base font-extrabold tabular-nums mt-0.5"
-                    style={{ color: avg6 === null ? 'var(--ink-3)' : avg6 >= 0 ? 'var(--mint)' : 'var(--coral)' }}>
-                    {avg6 !== null ? `${avg6}%` : '—'}
-                  </p>
-                </div>
-                <div className="rounded-2xl px-3 py-2.5" style={{ background: 'var(--surface-2)' }}>
-                  {/* sep 2026: con 7 meses de historia decía "Promedio 12m" —
-                      el número es real pero la etiqueta prometía un año. */}
-                  <p className="text-[11px] font-bold" style={{ color: 'var(--ink-3)' }}>
-                    {avg12Months >= 12 ? 'Promedio 12m' : `Histórico · ${avg12Months}m`}
-                  </p>
-                  <p className="text-base font-extrabold tabular-nums mt-0.5"
-                    style={{ color: avg12 === null ? 'var(--ink-3)' : avg12 >= 0 ? 'var(--mint)' : 'var(--coral)' }}>
-                    {avg12 !== null ? `${avg12}%` : '—'}
-                  </p>
-                </div>
-              </div>
-            </>
-          ) : (
-            /* Empty state */
-            <div className="rounded-2xl px-4 py-5 text-center" style={{ background: 'var(--surface-2)' }}>
-              <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Registra tus ingresos para ver tu tasa de ahorro</p>
-              <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--ink-3)' }}>
-                Es la métrica que mejor predice tu salud financiera a largo plazo.
-              </p>
-              <Link href="/ingresos"
-                className="inline-flex items-center gap-1.5 mt-3 px-4 py-2 rounded-xl text-xs font-bold transition-opacity hover:opacity-85"
-                style={{ background: 'var(--primary)', color: 'var(--primary-ink)', boxShadow: '0 8px 18px var(--shadow)' }}>
-                Registrar ingresos <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          )}
-        </div>
-
-        {/* ── Card 2: Fondo de emergencia ────────────────────────────────── */}
-        <div className="card p-4 lg:p-5 h-full flex flex-col">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-                style={{ background: 'var(--primary-soft)' }}>
-                <ShieldCheck className="w-4 h-4" style={{ color: 'var(--primary)' }} />
-              </div>
-              <div>
-                <p className="text-sm font-bold leading-tight" style={{ color: 'var(--ink)' }}>Fondo de emergencia</p>
-                <p className="text-[10px] mt-0.5" style={{ color: 'var(--ink-3)' }}>Recomendado: 3–6 meses de gasto</p>
-              </div>
-            </div>
-            <EmergencyFundDetailModal
-              icon={<ShieldCheck className="w-4 h-4" style={{ color: 'var(--primary)' }} />}
-              monthsCovered={monthsCovered ?? 0}
-              coveredLabel={coveredLabel}
-              coveredColor={coveredColor}
-              totalSavings={totalSavings}
-              avgMonthlyExpense={avgMonthlyExpense}
-            />
-          </div>
-
-          {hasSavings && monthsCovered !== null ? (
-            <>
-              {/* Meses cubiertos */}
-              <div className="flex items-baseline gap-2">
-                <p className="text-3xl font-extrabold tabular-nums leading-none"
-                  style={{ fontFamily: 'Fredoka, sans-serif', color: coveredColor }}>
-                  {fmtMonths(monthsCovered)}
-                </p>
-                <span className="text-[11px] font-bold" style={{ color: coveredColor }}>
-                  {monthsCovered === 1 ? 'mes cubierto' : 'meses cubiertos'}
-                </span>
-              </div>
-              {coveredLabel && (
-                // self-start: la card es flex-col y sin esto el chip se
-                // estiraba a todo el ancho — un banner dorado, que UX5 prohíbe.
-                <span className="self-start inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-full text-[10px] font-bold"
-                  style={{ background: coveredBg, color: coveredColor }}>
-                  <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ background: coveredColor }} />
-                  {coveredLabel}
-                </span>
-              )}
-
-              {/* Track 0 → 6 meses con hito en 3 */}
-              <div className="mt-4">
-                <div className="relative h-2.5 rounded-full overflow-hidden" style={{ background: 'var(--surface-2)' }}>
-                  <div className="absolute inset-y-0 left-0 rounded-full transition-all"
-                    style={{ width: `${coveredPct}%`, background: coveredColor }} />
-                  {/* Marcador de 3 meses */}
-                  <div className="absolute inset-y-0" style={{ left: '50%', width: 2, background: 'var(--surface)', opacity: 0.9 }} />
-                </div>
-                <div className="flex justify-between mt-1.5">
-                  <span className="text-[10px] font-semibold" style={{ color: 'var(--ink-3)' }}>0</span>
-                  <span className="text-[10px] font-semibold" style={{ color: 'var(--ink-3)' }}>3 meses</span>
-                  <span className="text-[10px] font-semibold" style={{ color: 'var(--ink-3)' }}>6 meses</span>
-                </div>
-              </div>
-
-              {/* Detalle — filas inset */}
-              <div className="space-y-2 mt-3">
-                {emergencyFundItems.map((item, i) => (
-                  <div key={i} className="flex items-center justify-between rounded-2xl px-3 py-2.5"
-                    style={{ background: 'var(--surface-2)', opacity: item.liquid ? 1 : 0.6 }}>
-                    <p className="text-xs font-semibold" style={{ color: 'var(--ink-2)' }}>
-                      {item.label}
-                      {item.note && <span className="ml-1.5" style={{ color: 'var(--ink-3)' }}>· {item.note}</span>}
-                    </p>
-                    <p className="text-sm font-extrabold tabular-nums" style={{ color: 'var(--ink)' }}>{formatCLP(item.amount)}</p>
-                  </div>
-                ))}
-                {/* sep 2026: acá estuvo un momento la fila "Interés ganado
-                    hasta hoy". Cas la sacó — el interés ya se ve en cada
-                    cuenta ("+$18.110 de interés"), así que el total repetía
-                    el mismo dato y alargaba la tarjeta sin agregar nada. */}
-                <div className="flex items-center justify-between rounded-2xl px-3 py-2.5" style={{ background: 'var(--surface-2)' }}>
-                  <p className="text-xs font-semibold" style={{ color: 'var(--ink-2)' }}>Gasto promedio mensual</p>
-                  <p className="text-sm font-extrabold tabular-nums" style={{ color: 'var(--ink)' }}>
-                    {avgMonthlyExpense !== null ? formatCLP(avgMonthlyExpense) : '—'}
-                  </p>
-                </div>
-                {/* Próximo hito accionable */}
-                {avgMonthlyExpense !== null && monthsCovered < 6 && (() => {
-                  const targetMonths = monthsCovered < 3 ? 3 : 6
-                  const missing = targetMonths * avgMonthlyExpense - totalSavings
-                  if (missing <= 0) return null
-                  return (
-                    <div className="flex items-center justify-between rounded-2xl px-3 py-2.5"
-                      style={{ background: 'rgba(31,190,141,0.08)', border: '1px solid rgba(31,190,141,0.2)' }}>
-                      <p className="text-xs font-semibold" style={{ color: 'var(--mint)' }}>
-                        Próximo hito: {targetMonths} meses
-                      </p>
-                      <p className="text-sm font-extrabold tabular-nums" style={{ color: 'var(--mint)' }}>
-                        faltan {formatCLP(missing)}
-                      </p>
+                <div className="mt-4"><RateBars points={ratePoints} /></div>
+                <dl className="flex gap-x-8 mt-4">
+                  {[['Promedio 6 meses', avg6], [avg12Months >= 12 ? 'Promedio 12 meses' : `Promedio ${avg12Months} meses`, avg12]].map(([label, v], i) => (
+                    <div key={i}>
+                      <dt className="text-xs" style={{ color: 'var(--ink-2)' }}>{label}</dt>
+                      <dd className="text-base font-bold tabular-nums mt-0.5" style={{ color: typeof v === 'number' && v < 0 ? 'var(--coral-ink)' : 'var(--ink)' }}>{v !== null ? `${v}%` : '—'}</dd>
                     </div>
-                  )
-                })()}
-                {avgMonthlyExpense !== null && monthsCovered >= 6 && (
-                  <div className="flex items-center justify-between rounded-2xl px-3 py-2.5"
-                    style={{ background: 'rgba(31,190,141,0.08)', border: '1px solid rgba(31,190,141,0.2)' }}>
-                    <p className="text-xs font-semibold" style={{ color: 'var(--mint)' }}>
-                      Meta lograda: tu fondo está completo
-                    </p>
-                  </div>
-                )}
-              </div>
-            </>
-          ) : (
-            /* Empty state */
-            <div className="rounded-2xl px-4 py-5 text-center" style={{ background: 'var(--surface-2)' }}>
-              <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>
-                {hasSavings ? 'Aún no hay gasto promedio para calcular' : 'Registra tus cuentas de ahorro'}
-              </p>
-              <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--ink-3)' }}>
-                {hasSavings
-                  ? 'Cuando tengas meses completos de gastos, verás cuántos meses cubren tus ahorros.'
-                  : 'Sabrás cuántos meses de gasto cubren tus ahorros líquidos: el primer hito antes de invertir.'}
-              </p>
-              {!hasSavings && (
-                <Link href="/inversiones?view=ahorro#ahorro"
-                  className="inline-flex items-center gap-1.5 mt-3 px-4 py-2 rounded-xl text-xs font-bold transition-opacity hover:opacity-85"
-                  style={{ background: 'var(--primary)', color: 'var(--primary-ink)', boxShadow: '0 8px 18px var(--shadow)' }}>
-                  Agregar cuenta <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              )}
-            </div>
-          )}
+                  ))}
+                </dl>
+              </>
+            ) : (
+              <EmptyNote title="Registra tus ingresos para ver tu tasa de ahorro" text="Muestra qué parte de lo que ganas te queda cada mes." href="/ingresos" cta="Registrar ingresos" />
+            )}
+          </section>
+          <GainCard gain={gain} />
+          <OtherBalancesCard rentals={rentals} shared={shared} />
         </div>
 
+        <div className="space-y-5 min-w-0">
+          <section className="card p-4 lg:p-6">
+            <CardHead title="Fondo de emergencia" sub="Recomendado: 3 a 6 meses de gasto"
+              action={
+                <EmergencyFundDetailModal
+                  icon={<ShieldCheck className="w-4 h-4" style={{ color: 'var(--primary-text)' }} aria-hidden />}
+                  monthsCovered={monthsCovered ?? 0}
+                  coveredLabel={coveredLabel}
+                  coveredColor="var(--ink)"
+                  totalSavings={totalSavings}
+                  avgMonthlyExpense={avgMonthlyExpense}
+                />
+              } />
+            {hasSavings && monthsCovered !== null ? (
+              <>
+                <div className="flex items-center justify-between gap-3 flex-wrap mt-4">
+                  <p className="flex items-baseline gap-2" style={{ color: 'var(--ink)' }}>
+                    <span className="text-3xl font-extrabold tabular-nums leading-none">{fmtMonths(monthsCovered)}</span>
+                    <span className="text-xs font-semibold" style={{ color: 'var(--ink-2)' }}>{monthsCovered === 1 ? 'mes cubierto' : 'meses cubiertos'}</span>
+                  </p>
+                  {coveredLabel && <Chip tone={monthsCovered >= 3 ? 'mint' : 'gold'}>{coveredLabel}</Chip>}
+                </div>
+                <div className="relative h-3 rounded-full overflow-hidden mt-4" style={{ background: 'var(--surface-2)' }} aria-hidden>
+                  <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${coveredPct}%`, background: 'var(--primary)' }} />
+                  <div className="absolute inset-y-0 w-0.5" style={{ left: '50%', background: 'var(--surface)' }} />
+                </div>
+                <div className="flex justify-between mt-1.5 text-xs" style={{ color: 'var(--ink-2)' }} aria-hidden><span>0</span><span>3 meses</span><span>6 meses</span></div>
+                {milestone && milestone.missing > 0 && (
+                  <p className="text-sm font-semibold mt-3 tabular-nums" style={{ color: 'var(--ink)' }}>Te faltan {formatCLP(milestone.missing)} para llegar a {milestone.months} meses</p>
+                )}
+                <dl className="mt-2">
+                  {emergencyFundItems.map((item, i) => <Line key={i} label={item.label} note={item.note} value={formatCLP(item.amount)} dim={!item.liquid} />)}
+                  <Line label="Gasto promedio al mes" value={avgMonthlyExpense !== null ? formatCLP(avgMonthlyExpense) : '—'} />
+                </dl>
+              </>
+            ) : hasSavings ? (
+              <EmptyNote title="Aún no hay gasto promedio para calcular" text="Cuando tengas meses completos de gastos, verás cuántos meses cubren tus ahorros." />
+            ) : (
+              <EmptyNote title="Registra tus cuentas de ahorro" text="Sabrás cuántos meses de gasto cubren tus ahorros." href="/inversiones?view=ahorro#ahorro" cta="Agregar cuenta" />
+            )}
+          </section>
+          <LiquidityCard ladder={ladder} />
+        </div>
       </div>
 
-      {/* ── Card 3: Ya comprometido (F3) ──────────────────────────────────── */}
       {hasCommit && (
-        <div className="card p-4 lg:p-5 mt-3">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-                style={{ background: 'rgba(255,194,60,0.15)' }}>
-                <CalendarClock className="w-4 h-4" style={{ color: 'var(--gold)' }} />
-              </div>
-              <div>
-                <p className="text-sm font-bold leading-tight" style={{ color: 'var(--ink)' }}>Ya comprometido</p>
-                <p className="text-[10px] mt-0.5" style={{ color: 'var(--ink-3)' }}>Cuotas, fijos y compras con tarjeta que ya debes</p>
-              </div>
-            </div>
-            <Link href="/recurrentes" className="text-sm font-semibold hover:opacity-70 transition-opacity" style={{ color: 'var(--primary)' }}>
-              Ver
-            </Link>
-          </div>
-
-          <div className="lg:grid lg:gap-6 lg:items-start space-y-4 lg:space-y-0" style={{ gridTemplateColumns: '260px 1fr' }}>
-
-            {/* Izquierda: cifra + ratio */}
+        <section className="card p-4 lg:p-6">
+          <CardHead title="Ya comprometido" sub="Cuotas, fijos y compras con tarjeta que ya debes"
+            action={<Link href="/recurrentes" className={LINK} style={{ color: 'var(--primary-text)' }}>Ver<span className="sr-only"> recurrentes</span></Link>} />
+          <div className="grid gap-6 mt-4 lg:grid-cols-2 lg:gap-10">
             <div>
-              <div className="flex items-baseline gap-2">
-                <p className="text-3xl font-extrabold tabular-nums leading-none"
-                  style={{ fontFamily: 'Fredoka, sans-serif', color: 'var(--ink)' }}>
-                  {formatCLP(commitNext)}
-                </p>
-              </div>
-              <p className="text-[11px] mt-1" style={{ color: 'var(--ink-3)' }}>
-                comprometido para {commitMonths[0]?.label} antes de gastar $1
+              <p className="text-3xl font-extrabold tabular-nums leading-none" style={{ color: 'var(--ink)' }}>{formatCLP(commitNext)}</p>
+              <p className="text-xs mt-2 mb-3" style={{ color: 'var(--ink-2)' }}>
+                se pagan en {commitMonths[0]?.label}{commitRatio === null ? '. Registra tu ingreso para ver qué parte es.' : ''}
               </p>
-              {ratioLabel ? (
-                <span className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-1 rounded-full text-[10px] font-bold"
-                  style={{ background: ratioBg, color: ratioColor }}>
-                  <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ background: ratioColor }} />
-                  {ratioLabel} · {commitRatio}% del ingreso
-                </span>
-              ) : (
-                <p className="text-[10px] mt-2 font-semibold" style={{ color: 'var(--ink-3)' }}>
-                  Registra tu ingreso para ver qué % ya está comprometido
-                </p>
+              {commitRatio !== null && (
+                <Chip tone={commitRatio > 35 ? 'gold' : commitRatio >= 20 ? 'neutral' : 'mint'}>
+                  {commitRatio}% de tu ingreso{commitRatio > 35 ? ', sobre el 35% recomendado' : ''}
+                </Chip>
               )}
-
-              {/* Desglose — filas inset */}
-              <div className="space-y-2 mt-3">
-                {cardNextTotal > 0 && (
-                  <div className="flex items-center justify-between rounded-2xl px-3 py-2.5" style={{ background: 'var(--surface-2)' }}>
-                    <p className="text-xs font-semibold" style={{ color: 'var(--ink-2)' }}>
-                      Tarjeta: ya gastado, se paga en <span className="capitalize">{commitMonths[0]?.label}</span>
-                    </p>
-                    <p className="text-sm font-extrabold tabular-nums" style={{ color: 'var(--primary)' }}>{formatCLP(cardNextTotal)}</p>
-                  </div>
-                )}
-                <div className="flex items-center justify-between rounded-2xl px-3 py-2.5" style={{ background: 'var(--surface-2)' }}>
-                  <p className="text-xs font-semibold" style={{ color: 'var(--ink-2)' }}>Cuotas pendientes</p>
-                  <p className="text-sm font-extrabold tabular-nums" style={{ color: 'var(--ink)' }}>{formatCLP(cuotasPendingTotal)}</p>
-                </div>
-                <div className="flex items-center justify-between rounded-2xl px-3 py-2.5" style={{ background: 'var(--surface-2)' }}>
-                  <p className="text-xs font-semibold" style={{ color: 'var(--ink-2)' }}>Fijos mensuales</p>
-                  <p className="text-sm font-extrabold tabular-nums" style={{ color: 'var(--ink)' }}>{formatCLP(fixedMonthlyTotal)}/mes</p>
-                </div>
-              </div>
+              <dl className="mt-3">
+                {cardNextTotal > 0 && <Line label="Ya gastado con tarjeta" value={formatCLP(cardNextTotal)} />}
+                <Line label="Fijos de cada mes" value={formatCLP(fixedMonthlyTotal)} />
+                <Line label="Cuotas pendientes, en total" value={formatCLP(cuotasPendingTotal)} />
+              </dl>
             </div>
-
-            {/* Derecha: barras apiladas próximos 6 meses (fijos + tarjeta) */}
             <div>
-              <div className="flex items-end gap-2 lg:gap-3" style={{ height: 120 }}>
-                {commitMonths.map((m, i) => {
-                  const hFixed = Math.round((m.fixed / maxCommit) * 88)
-                  const hCard  = Math.round((m.card / maxCommit) * 88)
-                  // Colores sólidos con alpha en vez de opacity: la opacidad sobre
-                  // fondo oscuro ensuciaba el gold (se veía café)
-                  const goldBg = i === 0 ? 'var(--gold)'    : 'rgba(255,194,60,0.30)'
-                  const cardBg = i === 0 ? 'var(--primary)' : 'rgba(77,147,255,0.30)'
-                  return (
-                    <div key={i} className="flex-1 flex flex-col items-center justify-end gap-1.5 min-w-0">
-                      <p className="text-[9px] font-bold tabular-nums whitespace-nowrap" style={{ color: 'var(--ink-3)' }}>
-                        {m.total > 0 && (i === 0 || m.total !== commitMonths[i - 1].total) ? formatCLP(m.total) : ''}
-                      </p>
-                      <div className="w-full flex flex-col justify-end" style={{ minHeight: 2 }}>
-                        {m.card > 0 && (
-                          <div className="w-full rounded-t-lg" style={{ height: Math.max(hCard, 4), background: cardBg }} />
-                        )}
-                        {m.fixed > 0 && (
-                          <div className={`w-full ${m.card > 0 ? '' : 'rounded-t-lg'}`}
-                            style={{ height: Math.max(hFixed, 4), background: goldBg }} />
-                        )}
-                        {m.total === 0 && <div className="w-full rounded-t-lg" style={{ height: 2, background: 'var(--border)' }} />}
-                      </div>
-                      <p className="text-[9px] font-semibold capitalize" style={{ color: i === 0 ? 'var(--ink)' : 'var(--ink-3)' }}>
-                        {m.label}
-                      </p>
-                    </div>
-                  )
-                })}
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs mb-3" style={{ color: 'var(--ink-2)' }}>
+                {[['Cuotas y fijos', SPLIT_COLORS.spent], ['Tarjeta', SPLIT_COLORS.invested]].map(([label, color]) => (
+                  <span key={label} className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: color }} aria-hidden />{label}</span>
+                ))}
               </div>
-              {/* Leyenda */}
-              <div className="flex items-center gap-4 mt-2">
-                <span className="flex items-center gap-1.5 text-[10px] font-semibold" style={{ color: 'var(--ink-3)' }}>
-                  <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: 'var(--gold)' }} /> Cuotas y fijos
-                </span>
-                <span className="flex items-center gap-1.5 text-[10px] font-semibold" style={{ color: 'var(--ink-3)' }}>
-                  <span className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: 'var(--primary)' }} /> Tarjeta por facturar
-                </span>
-              </div>
+              <ul className="space-y-3">
+                {commitMonths.map((m, i) => (
+                  <li key={i} className="flex items-center gap-3 text-sm">
+                    <span className="w-8 capitalize" style={{ color: 'var(--ink-2)' }}>{m.label}</span>
+                    <span className="flex-1 flex h-3 gap-0.5 rounded-full overflow-hidden" style={{ background: 'var(--surface-2)' }}
+                      role="img" aria-label={`${formatCLP(m.fixed)} en cuotas y fijos, ${formatCLP(m.card)} con tarjeta`}>
+                      {m.fixed > 0 && <span style={{ width: `${(m.fixed / maxCommit) * 100}%`, background: SPLIT_COLORS.spent }} />}
+                      {m.card > 0 && <span style={{ width: `${(m.card / maxCommit) * 100}%`, background: SPLIT_COLORS.invested }} />}
+                    </span>
+                    <span className="w-24 text-right font-bold tabular-nums" style={{ color: 'var(--ink)' }}>{formatCLP(m.total)}</span>
+                  </li>
+                ))}
+              </ul>
               {freeMonthLabel && (
-                <p className="text-[11px] mt-2 font-semibold" style={{ color: 'var(--mint)' }}>
-                  En <span className="capitalize">{freeMonthLabel}</span> se te libera plata: terminan cuotas antes de ese mes.
-                </p>
+                <p className="text-xs mt-3 font-semibold" style={{ color: 'var(--mint-ink)' }}>En {freeMonthLabel} se te libera plata: terminan cuotas antes de ese mes.</p>
               )}
             </div>
-
           </div>
-        </div>
+        </section>
       )}
     </div>
   )

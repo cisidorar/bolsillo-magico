@@ -2,11 +2,11 @@ import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 
 /** Fila desplegable dentro de la tarjeta "Para revisar": medalla · título · resumen. */
-export default function SignalRow({ badge, title, summary, children }: {
-  badge: ReactNode; title: string; summary: string; children: ReactNode
+export default function SignalRow({ badge, title, summary, open, children }: {
+  badge: ReactNode; title: string; summary: string; open?: boolean; children: ReactNode
 }) {
   return (
-    <details className="group">
+    <details className="group" open={open}>
       <summary className="flex items-center gap-3 py-2 px-2 -mx-2 min-h-[56px] rounded-xl cursor-pointer list-none transition-colors hover:bg-[var(--surface-2)] [&::-webkit-details-marker]:hidden">
         <span className="w-10 h-10 flex-shrink-0 flex items-center justify-center">{badge}</span>
         <span className="min-w-0 flex-1">

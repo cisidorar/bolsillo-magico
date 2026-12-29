@@ -44,10 +44,10 @@ export default function RegenerateInsightsButton({ month, year }: { month: numbe
       disabled={state === 'loading'}
       title="Volver a analizar este mes"
       className={cn(
-        'text-[10px] font-semibold flex items-center gap-1 px-2 py-0.5 rounded-full transition-opacity',
+        'text-xs font-semibold flex items-center gap-1 min-h-[44px] rounded-full transition-opacity',
         state === 'loading' ? 'opacity-60 cursor-wait' : 'hover:opacity-70'
       )}
-      style={{ color: 'var(--primary)' }}
+      style={{ color: 'var(--primary-text)' }}
     >
       <RefreshCw className={cn('w-3 h-3', state === 'loading' && 'animate-spin')} />
       {state === 'loading' ? 'Analizando…' : state === 'done' ? 'Listo' : 'Regenerar'}

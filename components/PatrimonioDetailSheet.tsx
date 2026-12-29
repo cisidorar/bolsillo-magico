@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { X, TrendingUp, TrendingDown, Minus, Timer, Landmark, DollarSign } from 'lucide-react'
 import { formatCLP } from '@/lib/utils'
 import type { NetWorthSnapshot, NetWorthHistoryPoint } from '@/lib/net-worth'
+import { ASSET_COLORS } from './analisis/SalarySplitCard'
 import { useBackdropClose } from './useBackdropClose'
 import NetWorthChart, { type NetWorthChartPoint } from './NetWorthChart'
 import { MONTH_SHORT, MONTH_LONG, fmtDayShort, fmtDayLong } from '@/lib/chart-axis'
@@ -41,10 +42,10 @@ const CATEGORIES: {
   color: string
   Icon: typeof TrendingUp
 }[] = [
-  { key: 'stocks_clp',   label: 'Acciones',  color: 'var(--primary)', Icon: TrendingUp },
-  { key: 'deposits_clp', label: 'Depósitos', color: 'var(--gold)',    Icon: Timer },
-  { key: 'savings_clp',  label: 'Ahorro',    color: 'var(--mint)',    Icon: Landmark },
-  { key: 'usd_clp',      label: 'Dólares',   color: '#A78BFA',        Icon: DollarSign },
+  { key: 'stocks_clp',   label: 'Acciones',  color: ASSET_COLORS.stocks_clp, Icon: TrendingUp },
+  { key: 'deposits_clp', label: 'Depósitos', color: ASSET_COLORS.deposits_clp, Icon: Timer },
+  { key: 'savings_clp',  label: 'Ahorro',    color: ASSET_COLORS.savings_clp, Icon: Landmark },
+  { key: 'usd_clp',      label: 'Dólares',   color: ASSET_COLORS.usd_clp, Icon: DollarSign },
 ]
 
 function isoMinusDays(days: number): string {
@@ -67,7 +68,7 @@ function pctChange(from: number, to: number): number | null {
 }
 
 function Signed({ v, pct, className = '' }: { v: number; pct?: number | null; className?: string }) {
-  const color = v > 0 ? 'var(--mint)' : v < 0 ? 'var(--coral)' : 'var(--ink-3)'
+  const color = v > 0 ? 'var(--mint-ink)' : v < 0 ? 'var(--coral-ink)' : 'var(--ink-3)'
   return (
     <span className={`tabular-nums ${className}`} style={{ color }}>
       {v >= 0 ? '+' : '−'}{formatCLP(Math.abs(v))}
@@ -113,10 +114,10 @@ export default function PatrimonioDetailSheet({ history, snapshots, current, com
     <>
       <button
         onClick={() => setOpen(true)}
-        className="text-sm font-semibold hover:opacity-70 transition-opacity"
-        style={{ color: 'var(--primary)' }}
+        aria-haspopup="dialog"
+        className="inline-flex items-center gap-1 min-h-[44px] text-sm font-bold text-white underline underline-offset-4"
       >
-        Ver
+        Ver historial
       </button>
 
       {open && (
@@ -135,7 +136,7 @@ export default function PatrimonioDetailSheet({ history, snapshots, current, com
             {/* Header fijo: título + total, siempre visible al hacer scroll */}
             <div className="flex items-start justify-between gap-3 px-5 lg:px-6 pt-4 pb-4 border-b flex-shrink-0" style={{ borderColor: 'var(--border)' }}>
               <div className="min-w-0">
-                <p className="text-[11px] font-bold" style={{ color: 'var(--ink-3)' }}>Patrimonio neto</p>
+                <p className="text-xs font-bold" style={{ color: 'var(--ink-3)' }}>Patrimonio neto</p>
                 <p className="text-2xl lg:text-3xl font-extrabold tabular-nums leading-tight mt-0.5"
                   style={{ fontFamily: 'Fredoka, sans-serif', color: 'var(--ink)' }}>
                   {formatCLP(current.total_clp)}
@@ -144,7 +145,7 @@ export default function PatrimonioDetailSheet({ history, snapshots, current, com
               <button
                 onClick={() => setOpen(false)}
                 aria-label="Cerrar"
-                className="w-8 h-8 flex items-center justify-center rounded-full transition-colors flex-shrink-0"
+                className="w-11 h-11 flex items-center justify-center rounded-full transition-colors flex-shrink-0"
                 style={{ background: 'var(--surface-2)', color: 'var(--ink-3)' }}
               >
                 <X className="w-4 h-4" />
@@ -156,21 +157,21 @@ export default function PatrimonioDetailSheet({ history, snapshots, current, com
               {/* Resumen: 3 respuestas rápidas */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div className="rounded-2xl px-3.5 py-3" style={{ background: 'var(--surface-2)' }}>
-                  <p className="text-[11px] font-bold" style={{ color: 'var(--ink-3)' }}>
+                  <p className="text-xs font-bold" style={{ color: 'var(--ink-3)' }}>
                     {period === 'all' ? `Desde ${periodFrom}` : `Últ. ${PERIODS.find(p => p.key === period)!.label}`}
                   </p>
                   <p className="text-base font-extrabold mt-0.5"><Signed v={periodDelta} /></p>
-                  {periodPct !== null && <p className="text-[10px] font-bold tabular-nums" style={{ color: 'var(--ink-3)' }}>{periodPct >= 0 ? '+' : ''}{periodPct}% · incluye aportes</p>}
+                  {periodPct !== null && <p className="text-xs font-bold tabular-nums" style={{ color: 'var(--ink-3)' }}>{periodPct >= 0 ? '+' : ''}{periodPct}% · incluye aportes</p>}
                 </div>
                 <div className="rounded-2xl px-3.5 py-3" style={{ background: 'var(--surface-2)' }}>
-                  <p className="text-[11px] font-bold" style={{ color: 'var(--ink-3)' }}>
+                  <p className="text-xs font-bold" style={{ color: 'var(--ink-3)' }}>
                     {prev ? `Vs cierre de ${MONTH_LONG[prev.month - 1]}` : 'Vs mes anterior'}
                   </p>
                   {prev ? (
                     <>
                       <p className="text-base font-extrabold mt-0.5"><Signed v={current.total_clp - prev.total_clp} /></p>
                       {pctChange(prev.total_clp, current.total_clp) !== null && (
-                        <p className="text-[10px] font-bold tabular-nums" style={{ color: 'var(--ink-3)' }}>
+                        <p className="text-xs font-bold tabular-nums" style={{ color: 'var(--ink-3)' }}>
                           {(() => { const p = pctChange(prev.total_clp, current.total_clp)!; return `${p >= 0 ? '+' : ''}${p}%` })()}
                         </p>
                       )}
@@ -178,11 +179,11 @@ export default function PatrimonioDetailSheet({ history, snapshots, current, com
                   ) : <p className="text-sm mt-0.5" style={{ color: 'var(--ink-3)' }}>—</p>}
                 </div>
                 <div className="rounded-2xl px-3.5 py-3" style={{ background: 'var(--surface-2)' }}>
-                  <p className="text-[11px] font-bold" style={{ color: 'var(--ink-3)' }}>Neto real</p>
-                  <p className="text-base font-extrabold tabular-nums mt-0.5" style={{ color: netReal >= 0 ? 'var(--ink)' : 'var(--coral)' }}>
+                  <p className="text-xs font-bold" style={{ color: 'var(--ink-3)' }}>Neto real</p>
+                  <p className="text-base font-extrabold tabular-nums mt-0.5" style={{ color: netReal >= 0 ? 'var(--ink)' : 'var(--coral-ink)' }}>
                     {formatCLP(netReal)}
                   </p>
-                  <p className="text-[10px]" style={{ color: 'var(--ink-3)' }}>
+                  <p className="text-xs" style={{ color: 'var(--ink-3)' }}>
                     {committedDebtTotal > 0 ? `menos ${formatCLP(committedDebtTotal)} ya comprometidos` : 'sin deuda comprometida'}
                   </p>
                 </div>
@@ -198,7 +199,7 @@ export default function PatrimonioDetailSheet({ history, snapshots, current, com
                         {PERIODS.map(p => (
                           <button key={p.key} role="tab" aria-selected={period === p.key}
                             onClick={() => setPeriod(p.key)}
-                            className="px-3 py-1 rounded-full text-[11px] font-bold transition-colors"
+                            className="px-3 min-h-[44px] sm:min-h-[36px] rounded-full text-xs font-bold transition-colors"
                             style={period === p.key
                               ? { background: 'var(--primary)', color: 'var(--primary-ink)' }
                               : { color: 'var(--ink-3)' }}>
@@ -209,7 +210,7 @@ export default function PatrimonioDetailSheet({ history, snapshots, current, com
                     )}
                   </div>
                   <NetWorthChart points={chartPoints} idPrefix="nw-sheet" />
-                  <p className="text-[10px] mt-1.5" style={{ color: 'var(--ink-3)' }}>
+                  <p className="text-xs mt-1.5" style={{ color: 'var(--ink-3)' }}>
                     Toca o pasa el mouse sobre la curva para ver el valor de cada semana.
                   </p>
                 </div>
@@ -226,7 +227,7 @@ export default function PatrimonioDetailSheet({ history, snapshots, current, com
                   </div>
                 )}
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {cats.map(({ key, label, color, Icon }) => {
+                  {cats.map(({ key, label, Icon }) => {
                     const value = current[key]
                     const share = Math.round((value / total) * 100)
                     // Dólares = saldo de la billetera, plata EN TRÁNSITO hacia
@@ -238,18 +239,18 @@ export default function PatrimonioDetailSheet({ history, snapshots, current, com
                     return (
                       <div key={key} className="flex items-center gap-3 rounded-2xl px-3 py-3" style={{ background: 'var(--surface-2)' }}>
                         <div className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'var(--surface)' }}>
-                          <Icon className="w-4 h-4" style={{ color }} />
+                          <Icon className="w-4 h-4" style={{ color: 'var(--primary-text)' }} aria-hidden />
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-xs font-semibold" style={{ color: 'var(--ink-2)' }}>
-                            {label} <span className="text-[10px] font-bold" style={{ color: 'var(--ink-3)' }}>{share}%</span>
+                            {label} <span className="text-xs font-bold" style={{ color: 'var(--ink-3)' }}>{share}%</span>
                           </p>
                           <p className="text-sm font-extrabold tabular-nums" style={{ color: 'var(--ink)' }}>{formatCLP(value)}</p>
                           {isTransit ? (
-                            <p className="text-[10px] mt-0.5" style={{ color: 'var(--ink-3)' }}>Por invertir en acciones</p>
+                            <p className="text-xs mt-0.5" style={{ color: 'var(--ink-3)' }}>Por invertir en acciones</p>
                           ) : delta !== null && (
-                            <p className="flex items-center gap-1 mt-0.5 text-[10px] font-bold">
-                              <DeltaIcon className="w-3 h-3" style={{ color: delta > 0 ? 'var(--mint)' : delta < 0 ? 'var(--coral)' : 'var(--ink-3)' }} />
+                            <p className="flex items-center gap-1 mt-0.5 text-xs font-bold">
+                              <DeltaIcon className="w-3 h-3" style={{ color: delta > 0 ? 'var(--mint-ink)' : delta < 0 ? 'var(--coral-ink)' : 'var(--ink-3)' }} />
                               <Signed v={delta} pct={pctChange(prevValue!, value)} />
                             </p>
                           )}
@@ -267,7 +268,7 @@ export default function PatrimonioDetailSheet({ history, snapshots, current, com
                     Cierre de cada mes
                   </p>
                   <div className="rounded-2xl overflow-hidden" style={{ background: 'var(--surface-2)' }}>
-                    <div className="grid grid-cols-[1fr_auto_auto] sm:grid-cols-[1fr_auto_auto_auto] gap-x-4 px-3.5 py-2 text-[11px] font-bold"
+                    <div className="grid grid-cols-[1fr_auto_auto] sm:grid-cols-[1fr_auto_auto_auto] gap-x-4 px-3.5 py-2 text-xs font-bold"
                       style={{ color: 'var(--ink-3)', }}>
                       <span>Mes</span>
                       <span className="text-right">Bruto</span>
@@ -290,13 +291,13 @@ export default function PatrimonioDetailSheet({ history, snapshots, current, com
                           </span>
                           <span className="text-right">
                             {pct !== null ? (
-                              <span className="text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full"
+                              <span className="text-xs font-bold tabular-nums px-1.5 py-0.5 rounded-full"
                                 style={pct >= 0
-                                  ? { background: 'rgba(31,190,141,0.14)', color: 'var(--mint)' }
-                                  : { background: 'rgba(255,111,97,0.14)', color: 'var(--coral)' }}>
+                                  ? { background: 'rgba(31,190,141,0.14)', color: 'var(--mint-ink)' }
+                                  : { background: 'rgba(255,111,97,0.14)', color: 'var(--coral-ink)' }}>
                                 {pct >= 0 ? '+' : ''}{pct}%
                               </span>
-                            ) : <span className="text-[10px]" style={{ color: 'var(--ink-3)' }}>—</span>}
+                            ) : <span className="text-xs" style={{ color: 'var(--ink-3)' }}>—</span>}
                           </span>
                         </div>
                       )

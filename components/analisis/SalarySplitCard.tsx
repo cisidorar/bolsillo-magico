@@ -8,6 +8,14 @@ export const SPLIT_COLORS = {
   left: 'color-mix(in srgb, var(--primary) 24%, var(--surface))',
 } as const
 
+/** Misma rampa para los tipos de activo de Patrimonio (tarjeta y detalle). */
+export const ASSET_COLORS = {
+  stocks_clp: 'var(--primary)',
+  deposits_clp: 'color-mix(in srgb, var(--primary) 66%, var(--surface))',
+  savings_clp: 'color-mix(in srgb, var(--primary) 42%, var(--surface))',
+  usd_clp: 'color-mix(in srgb, var(--primary) 22%, var(--surface))',
+} as const
+
 interface Props {
   incomeLabel: string        // "Sueldo de noviembre"
   incomeSlot: ReactNode      // editor del sueldo
@@ -48,29 +56,29 @@ export default function SalarySplitCard({
       </div>
 
       <div className="mt-4 space-y-3.5 lg:flex-1 lg:flex lg:flex-col lg:justify-between lg:space-y-0 lg:gap-3">
-        <Row color={SPLIT_COLORS.spent} label="Gastado" value={formatCLP(spent)} pct={income > 0 ? spentPct : null}>
+        <SplitRow color={SPLIT_COLORS.spent} label="Gastado" value={formatCLP(spent)} pct={income > 0 ? spentPct : null}>
           {delta !== null && (
             <span style={{ color: delta < 0 ? 'var(--mint-ink)' : 'var(--ink-2)' }}>
               {delta === 0 ? `Igual que en ${prevLabel}` : `${Math.abs(delta)}% ${delta > 0 ? 'más' : 'menos'} que en ${prevLabel}`}
             </span>
           )}
-        </Row>
-        <Row color={SPLIT_COLORS.invested} label="Invertido" value={formatCLP(invested)} pct={income > 0 ? investPct : null}>
+        </SplitRow>
+        <SplitRow color={SPLIT_COLORS.invested} label="Invertido" value={formatCLP(invested)} pct={income > 0 ? investPct : null}>
           {goalNote && <span style={{ color: goalNote.met ? 'var(--mint-ink)' : 'var(--ink-2)' }}>{goalNote.text}</span>}
           {goalSlot}
-        </Row>
-        <Row color={SPLIT_COLORS.left} label="Líquido"
+        </SplitRow>
+        <SplitRow color={SPLIT_COLORS.left} label="Líquido"
           value={liquid === null ? '—' : `${liquid < 0 ? '−' : ''}${formatCLP(Math.abs(liquid))}`}
           valueColor={liquid !== null && liquid < 0 ? 'var(--coral-ink)' : undefined}
           pct={liquid !== null && liquid >= 0 ? leftPct : null}>
           <span>{liquid === null ? 'Registra el sueldo para calcularlo' : liquid < 0 ? 'Gastaste e invertiste más que tu sueldo' : 'Lo que queda en tu cuenta'}</span>
-        </Row>
+        </SplitRow>
       </div>
     </section>
   )
 }
 
-function Row({ color, label, value, valueColor, pct, children }: {
+export function SplitRow({ color, label, value, valueColor, pct, children }: {
   color: string; label: string; value: string; valueColor?: string; pct: number | null; children?: ReactNode
 }) {
   return (
@@ -82,7 +90,7 @@ function Row({ color, label, value, valueColor, pct, children }: {
           {pct !== null && <p className="font-semibold tabular-nums">{pct}%</p>}
         </div>
         <p className="text-xl font-extrabold tabular-nums leading-tight" style={{ color: valueColor ?? 'var(--ink)' }}>{value}</p>
-        <div className="text-xs mt-0.5 flex items-center flex-wrap gap-x-2" style={{ color: 'var(--ink-2)' }}>{children}</div>
+        {children && <div className="text-xs mt-0.5 flex items-center flex-wrap gap-x-2" style={{ color: 'var(--ink-2)' }}>{children}</div>}
       </div>
     </div>
   )

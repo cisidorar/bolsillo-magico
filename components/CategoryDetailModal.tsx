@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { X, TrendingUp, TrendingDown, Minus, ArrowRight } from 'lucide-react'
+import { X, TrendingUp, TrendingDown, Minus, ArrowRight, ChevronRight } from 'lucide-react'
 import { formatCLP } from '@/lib/utils'
 import { useBackdropClose } from './useBackdropClose'
 
@@ -34,6 +34,7 @@ interface Props {
   label:     string
   value:     number
   share:     number            // % del patrimonio total
+  color:     string            // tono en la barra de composición
   icon:      ReactNode         // <Icon /> ya renderizado por el padre (server)
   href:      string            // a dónde ir si quiere el detalle completo
   ctaLabel:  string            // ej. "Ver depósitos"
@@ -45,7 +46,7 @@ interface Props {
 }
 
 export default function CategoryDetailModal({
-  label, value, share, icon, href, ctaLabel,
+  label, value, share, color, icon, href, ctaLabel,
   delta, deltaPct, isTransit, items, prevLabel,
 }: Props) {
   const [open, setOpen] = useState(false)
@@ -67,17 +68,16 @@ export default function CategoryDetailModal({
     <>
       <button
         onClick={() => setOpen(true)}
-        className="w-full flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-opacity hover:opacity-80 text-left"
-        style={{ background: 'var(--surface-2)' }}
+        aria-haspopup="dialog"
+        className="w-[calc(100%+16px)] -mx-2 px-2 py-2 min-h-[56px] flex items-center gap-2.5 rounded-xl text-left transition-colors hover:bg-[var(--surface-2)]"
       >
-        <div className="w-7 h-7 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'var(--surface)' }}>
-          {icon}
-        </div>
-        <p className="text-xs font-semibold flex-1" style={{ color: 'var(--ink-2)' }}>
-          {label}
-          <span className="ml-1.5 text-[10px] font-bold tabular-nums" style={{ color: 'var(--ink-3)' }}>{share}%</span>
-        </p>
-        <p className="text-sm font-extrabold tabular-nums" style={{ color: 'var(--ink)' }}>{formatCLP(value)}</p>
+        <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: color }} aria-hidden />
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-semibold" style={{ color: 'var(--ink-2)' }}>{label}</span>
+          <span className="block text-lg font-extrabold tabular-nums leading-tight" style={{ color: 'var(--ink)' }}>{formatCLP(value)}</span>
+        </span>
+        <span className="text-sm font-semibold tabular-nums" style={{ color: 'var(--ink-2)' }}>{share}%</span>
+        <ChevronRight className="w-4 h-4 flex-shrink-0" style={{ color: 'var(--ink-3)' }} aria-hidden />
       </button>
 
       {open && (
@@ -99,7 +99,7 @@ export default function CategoryDetailModal({
                   {icon}
                 </div>
                 <div>
-                  <p className="text-[11px] font-bold" style={{ color: 'var(--ink-3)' }}>{label}</p>
+                  <p className="text-xs font-bold" style={{ color: 'var(--ink-3)' }}>{label}</p>
                   <p className="text-xl font-extrabold tabular-nums leading-tight"
                     style={{ fontFamily: 'Fredoka, sans-serif', color: 'var(--ink)' }}>
                     {formatCLP(value)}
@@ -109,7 +109,7 @@ export default function CategoryDetailModal({
               <button
                 onClick={close}
                 aria-label="Cerrar"
-                className="w-8 h-8 flex items-center justify-center rounded-full transition-colors flex-shrink-0"
+                className="w-11 h-11 flex items-center justify-center rounded-full transition-colors flex-shrink-0"
                 style={{ background: 'var(--surface-2)', color: 'var(--ink-3)' }}
               >
                 <X className="w-4 h-4" />
@@ -118,7 +118,7 @@ export default function CategoryDetailModal({
 
             <div className="px-5 py-5 space-y-4">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold"
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold"
                   style={{ background: 'var(--surface-2)', color: 'var(--ink-2)' }}>
                   {share}% del patrimonio
                 </span>
@@ -131,14 +131,14 @@ export default function CategoryDetailModal({
               ) : delta !== null ? (
                 <div>
                   <p className="flex items-center gap-1.5 text-sm font-bold">
-                    <DeltaIcon className="w-3.5 h-3.5" style={{ color: delta > 0 ? 'var(--mint)' : delta < 0 ? 'var(--coral)' : 'var(--ink-3)' }} />
-                    <span className="tabular-nums" style={{ color: delta > 0 ? 'var(--mint)' : delta < 0 ? 'var(--coral)' : 'var(--ink-3)' }}>
+                    <DeltaIcon className="w-3.5 h-3.5" style={{ color: delta > 0 ? 'var(--mint-ink)' : delta < 0 ? 'var(--coral-ink)' : 'var(--ink-3)' }} />
+                    <span className="tabular-nums" style={{ color: delta > 0 ? 'var(--mint-ink)' : delta < 0 ? 'var(--coral-ink)' : 'var(--ink-3)' }}>
                       {delta >= 0 ? '+' : '−'}{formatCLP(Math.abs(delta))}
                       {deltaPct !== null && ` (${delta >= 0 ? '+' : ''}${deltaPct}%)`}
                     </span>
                   </p>
                   {prevLabel && (
-                    <p className="text-[11px] mt-0.5" style={{ color: 'var(--ink-3)' }}>vs cierre de {prevLabel}</p>
+                    <p className="text-xs mt-0.5" style={{ color: 'var(--ink-3)' }}>vs cierre de {prevLabel}</p>
                   )}
                 </div>
               ) : (
@@ -147,7 +147,7 @@ export default function CategoryDetailModal({
 
               {items && items.length > 0 && (
                 <div>
-                  <p className="text-[11px] font-bold mb-2" style={{ color: 'var(--ink-3)' }}>
+                  <p className="text-xs font-bold mb-2" style={{ color: 'var(--ink-3)' }}>
                     {items.length === 1 ? '1 cuenta' : `${items.length} cuentas`}
                   </p>
                   <div className="space-y-2">
@@ -155,7 +155,7 @@ export default function CategoryDetailModal({
                       <div key={i} className="flex items-center justify-between gap-3 rounded-2xl px-3 py-2.5" style={{ background: 'var(--surface-2)' }}>
                         <p className="text-xs font-semibold min-w-0" style={{ color: 'var(--ink-2)' }}>
                           {item.label}
-                          {item.note && <span className="block text-[10px] font-medium mt-0.5" style={{ color: 'var(--ink-3)' }}>{item.note}</span>}
+                          {item.note && <span className="block text-xs font-medium mt-0.5" style={{ color: 'var(--ink-3)' }}>{item.note}</span>}
                         </p>
                         <p className="text-sm font-extrabold tabular-nums flex-shrink-0" style={{ color: 'var(--ink)' }}>{formatCLP(item.amount)}</p>
                       </div>
@@ -167,7 +167,7 @@ export default function CategoryDetailModal({
               <Link
                 href={href}
                 onClick={close}
-                className="flex items-center justify-center gap-1.5 w-full px-4 py-2.5 rounded-xl text-xs font-bold transition-opacity hover:opacity-85"
+                className="flex items-center justify-center gap-1.5 w-full px-4 min-h-[44px] rounded-xl text-sm font-bold transition-opacity hover:opacity-85"
                 style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }}
               >
                 {ctaLabel} <ArrowRight className="w-3.5 h-3.5" />

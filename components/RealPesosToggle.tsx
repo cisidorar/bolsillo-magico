@@ -32,11 +32,11 @@ export default function RealPesosToggle({
       <button
         type="button"
         onClick={() => setReal(v => !v)}
-        className="mt-2.5 inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-1 rounded-lg transition-colors"
-        style={{ background: 'rgba(255,255,255,0.16)', color: 'rgba(255,255,255,0.85)' }}
+        aria-pressed={real}
+        className="mt-1 inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-white underline underline-offset-4"
       >
-        <RefreshCw className="w-2.5 h-2.5" />
-        {real ? `En pesos de hoy · ${source}` : 'Ver en pesos de hoy'}
+        <RefreshCw className="w-3 h-3" aria-hidden />
+        {real ? `En pesos de hoy, según ${source}. Ver original` : 'Ver en pesos de hoy'}
       </button>
     </>
   )

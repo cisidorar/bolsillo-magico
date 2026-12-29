@@ -73,7 +73,7 @@ export default function CategoryDrivers({ drivers, prevLabel, prevTotal, partial
     <div className="card p-4 lg:p-5 mb-5">
       <div className="flex items-start justify-between gap-3 mb-1">
         <div className="min-w-0">
-          <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Qué cambió desde {prevLabel.toLowerCase()}</p>
+          <h2 className="text-sm font-bold" style={{ fontFamily: 'inherit', color: 'var(--ink)' }}>Qué cambió desde {prevLabel.toLowerCase()}</h2>
           <p className="text-xs mt-0.5" style={{ color: 'var(--ink-2)' }}>
             {partial ? 'Comparado hasta el mismo día de cada mes' : 'Mes completo contra mes completo'}
           </p>

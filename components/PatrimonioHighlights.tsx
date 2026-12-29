@@ -26,7 +26,7 @@ export default function PatrimonioHighlights({ idleDeposits, usdShare, growth }:
   if (usdShare && usdShare.pct >= 20) rows.push({
     key: 'usd', tone: 'neutral',
     title: `${usdShare.pct}% de tu patrimonio está en dólares`,
-    body: `Si el dólar baja 10%, tu patrimonio en pesos baja ~${formatCLP(Math.round(usdShare.total * 0.1))} sin que tus acciones se muevan.`,
+    body: `Si el dólar baja 10%, tu patrimonio en pesos baja unos ${formatCLP(Math.round(usdShare.total * 0.1))} sin que tus acciones se muevan.`,
   })
 
   if (growth && growth.months >= 2) {
@@ -35,7 +35,7 @@ export default function PatrimonioHighlights({ idleDeposits, usdShare, growth }:
     // pueden separar con certeza.
     rows.push({
       key: 'growth', tone: 'neutral',
-      title: `Tu patrimonio subió ~${formatCLP(growth.avgMonthly)} al mes`,
+      title: `Tu patrimonio ${growth.avgMonthly >= 0 ? 'sube' : 'baja'} unos ${formatCLP(Math.abs(growth.avgMonthly))} al mes`,
       body: growth.avgContribution > 0
         ? `Promedio de los últimos ${growth.months} meses. ${formatCLP(growth.avgContribution)} fueron aportes a inversión; el resto incluye ahorro que sumaste, intereses y movimiento de precios.`
         : `Promedio de los últimos ${growth.months} meses; incluye ahorro que sumaste, intereses y movimiento de precios.`,
@@ -45,13 +45,13 @@ export default function PatrimonioHighlights({ idleDeposits, usdShare, growth }:
   if (rows.length === 0) return null
 
   return (
-    <div className="card p-4 lg:p-6 mb-5">
-      <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Lo importante hoy</p>
-      <div className="mt-2 lg:grid lg:grid-cols-3 lg:gap-6">
+    <section className="card p-4 lg:p-6">
+      <h2 className="text-sm font-bold" style={{ fontFamily: 'inherit', color: 'var(--ink)' }}>Lo importante hoy</h2>
+      <div className="mt-2 lg:grid lg:gap-8" style={{ gridTemplateColumns: `repeat(${rows.length}, minmax(0, 1fr))` }}>
         {rows.map(r => (
           <div key={r.key} className="py-2.5">
             {r.tone === 'gold' ? (
-              <span className="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums"
+              <span className="inline-block text-sm font-bold px-2.5 py-0.5 rounded-full tabular-nums"
                 style={{ background: 'rgba(255,194,60,0.15)', color: 'var(--gold-ink)' }}>
                 {r.title}
               </span>
@@ -60,13 +60,13 @@ export default function PatrimonioHighlights({ idleDeposits, usdShare, growth }:
             )}
             <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--ink-2)' }}>{r.body}</p>
             {r.href && (
-              <Link href={r.href} className="inline-flex items-center gap-1 text-xs font-semibold mt-1.5 min-h-[32px]" style={{ color: 'var(--primary)' }}>
+              <Link href={r.href} className="inline-flex items-center gap-1 text-xs font-semibold min-h-[44px] -mb-2" style={{ color: 'var(--primary-text)' }}>
                 {r.cta} <ArrowRight className="w-3 h-3" aria-hidden />
               </Link>
             )}
           </div>
         ))}
       </div>
-    </div>
+    </section>
   )
 }

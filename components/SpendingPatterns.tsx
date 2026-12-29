@@ -37,7 +37,7 @@ export default function SpendingPatterns({
       {anomalies.length > 0 && (
         <div>
           <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Compras fuera de lo normal</p>
-          <p className="text-[11px] mt-0.5 mb-2" style={{ color: 'var(--ink-2)' }}>
+          <p className="text-xs mt-0.5 mb-2" style={{ color: 'var(--ink-2)' }}>
             Mucho sobre lo que sueles gastar en la misma categoría
           </p>
           {anomalies.map(a => {
@@ -58,13 +58,13 @@ export default function SpendingPatterns({
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold truncate" style={{ color: 'var(--ink)' }}>{a.description}</p>
-                  <p className="text-[11px] tabular-nums" style={{ color: 'var(--ink-2)' }}>
+                  <p className="text-xs tabular-nums" style={{ color: 'var(--ink-2)' }}>
                     {shortDate(a.date)} · {a.category.name} · lo típico es {formatCLP(a.typical)}
                   </p>
                 </div>
                 <div className="text-right flex-shrink-0">
                   <p className="text-sm font-bold tabular-nums" style={{ color: 'var(--ink)' }}>{formatCLP(a.amount)}</p>
-                  <p className="text-[11px] font-semibold tabular-nums" style={{ color: 'var(--gold-ink)' }}>{a.multiple.toLocaleString('es-CL')}× lo típico</p>
+                  <p className="text-xs font-semibold tabular-nums" style={{ color: 'var(--gold-ink)' }}>{a.multiple.toLocaleString('es-CL')}× lo típico</p>
                 </div>
               </Link>
             )
@@ -75,14 +75,14 @@ export default function SpendingPatterns({
       {merchants.length > 0 && (
         <div>
           <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Dónde se repite tu gasto</p>
-          <p className="text-[11px] mt-0.5 mb-2" style={{ color: 'var(--ink-2)' }}>
+          <p className="text-xs mt-0.5 mb-2" style={{ color: 'var(--ink-2)' }}>
             Compras variables con la misma descripción, 2 veces o más en el mes
           </p>
           {merchants.map(m => (
             <div key={m.key} className="flex items-center gap-3 py-2 min-h-[44px]">
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold truncate" style={{ color: 'var(--ink)' }}>{m.label}</p>
-                <p className="text-[11px] tabular-nums" style={{ color: 'var(--ink-2)' }}>
+                <p className="text-xs tabular-nums" style={{ color: 'var(--ink-2)' }}>
                   {m.count} veces · {formatCLP(m.avg)} promedio
                   {m.prevCount > 0 ? ` · ${m.prevCount} en ${prevLabel}` : ''}
                 </p>

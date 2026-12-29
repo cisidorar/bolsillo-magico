@@ -48,10 +48,10 @@ export default function NetWorthChart({ points, idPrefix = 'nw' }: { points: Net
   return (
     <>
       <div className="lg:hidden">
-        <ChartSvg points={points} gradId={`${idPrefix}-grad-m`} W={380} H={220} padLeft={62} padRight={10} padTop={14} padBot={24} xTarget={4} />
+        <ChartSvg points={points} gradId={`${idPrefix}-grad-m`} W={380} H={220} padLeft={76} padRight={10} padTop={14} padBot={24} xTarget={4} />
       </div>
       <div className="hidden lg:block">
-        <ChartSvg points={points} gradId={`${idPrefix}-grad-d`} W={1200} H={380} padLeft={96} padRight={14} padTop={16} padBot={30} xTarget={8} />
+        <ChartSvg points={points} gradId={`${idPrefix}-grad-d`} W={800} H={280} padLeft={84} padRight={14} padTop={16} padBot={30} xTarget={6} />
       </div>
     </>
   )
@@ -128,7 +128,7 @@ function ChartSvg({ points, gradId, W, H, padLeft, padRight, padTop, padBot, xTa
             <g key={v}>
               <line x1={padLeft} y1={yPos} x2={W - padRight} y2={yPos}
                 stroke="var(--border)" strokeWidth="1" strokeDasharray="3 4" opacity="0.6" />
-              <text x={padLeft - 8} y={yPos + 3.5} fontSize={W < 500 ? 9 : 10} fontWeight="500"
+              <text x={padLeft - 8} y={yPos + 3.5} fontSize={11} fontWeight="500"
                 fill="var(--ink-3)" textAnchor="end">
                 {formatCLP(v)}
               </text>
@@ -154,7 +154,7 @@ function ChartSvg({ points, gradId, W, H, padLeft, padRight, padTop, padBot, xTa
         )}
 
         {points.map((p, i) => labelIdx.has(i) && (
-          <text key={i} x={xs[i]} y={H - 9} fontSize={W < 500 ? 9 : 10} fontWeight="600" fill="var(--ink-3)"
+          <text key={i} x={xs[i]} y={H - 9} fontSize={11} fontWeight="600" fill="var(--ink-3)"
             textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}
             style={{ textTransform: 'capitalize' }}>
             {p.label}
@@ -171,10 +171,10 @@ function ChartSvg({ points, gradId, W, H, padLeft, padRight, padTop, padBot, xTa
             background: 'var(--surface)', border: '1px solid var(--border)',
           }}
         >
-          <p className="text-[10px] font-semibold capitalize" style={{ color: 'var(--ink-3)' }}>{hp.full ?? hp.label}</p>
+          <p className="text-xs font-semibold capitalize" style={{ color: 'var(--ink-3)' }}>{hp.full ?? hp.label}</p>
           <p className="text-sm font-extrabold tabular-nums" style={{ color: 'var(--ink)' }}>{formatCLP(hp.total)}</p>
           {h > 0 && (
-            <p className="text-[10px] font-bold tabular-nums" style={{ color: hDelta >= 0 ? 'var(--mint)' : 'var(--coral)' }}>
+            <p className="text-xs font-bold tabular-nums" style={{ color: hDelta >= 0 ? 'var(--mint-ink)' : 'var(--coral-ink)' }}>
               {hDelta >= 0 ? '+' : '−'}{formatCLP(Math.abs(hDelta))} desde {points[0].label}
             </p>
           )}

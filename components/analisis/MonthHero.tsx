@@ -154,7 +154,7 @@ export default function MonthHero({
           )}
         </svg>
         {budget !== null && budget > 0 && (
-          <span className="absolute left-0 text-[11px] font-semibold pointer-events-none" style={{ top: `${y(budget)}%`, transform: 'translateY(-125%)', color: 'var(--gold-on-brand)' }}>
+          <span className="absolute left-0 text-[11px] font-semibold pointer-events-none" style={{ top: `${y(budget)}%`, transform: 'translateY(-125%)' }}>
             Presupuesto
           </span>
         )}
@@ -191,6 +191,6 @@ function Key({ label, color = '#fff', dash }: { label: string; color?: string; d
 function Dot({ left, top }: { left: number; top: number }) {
   return (
     <span aria-hidden className="absolute w-2.5 h-2.5 rounded-full pointer-events-none"
-      style={{ left: `${left}%`, top: `${top}%`, transform: 'translate(-50%,-50%)', background: '#fff', boxShadow: '0 1px 4px rgba(7,18,42,0.35)' }} />
+      style={{ left: `${left}%`, top: `${top}%`, transform: 'translate(-50%,-50%)', background: '#fff' }} />
   )
 }

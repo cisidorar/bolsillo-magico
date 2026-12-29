@@ -40,7 +40,7 @@ export default function MonthNav({ month, year, basePath, extraParams }: Props) 
       style={{ background: 'var(--surface)' }}>
       <button
         onClick={() => navigate(-1)}
-        className="flex items-center justify-center rounded-lg text-[color:var(--primary)] hover:bg-[var(--primary-soft)] transition-colors"
+        className="flex items-center justify-center rounded-lg text-[color:var(--primary-text)] hover:bg-[var(--primary-soft)] transition-colors"
         style={{ minWidth: 44, minHeight: 44 }}
         aria-label="Mes anterior"
       >
@@ -51,7 +51,7 @@ export default function MonthNav({ month, year, basePath, extraParams }: Props) 
         onClick={!isCurrentMonth ? goToCurrent : undefined}
         disabled={isCurrentMonth}
         title={!isCurrentMonth ? 'Ir al mes actual' : undefined}
-        className="text-sm font-bold text-[color:var(--primary)] min-w-[112px] text-center capitalize px-1 rounded-lg transition-colors disabled:cursor-default hover:bg-[var(--primary-soft)] disabled:hover:bg-transparent"
+        className="text-sm font-bold text-[color:var(--primary-text)] min-w-[112px] text-center capitalize px-1 rounded-lg transition-colors disabled:cursor-default hover:bg-[var(--primary-soft)] disabled:hover:bg-transparent"
         style={{ minHeight: 44 }}
       >
         {monthName(month)} {year !== now.getFullYear() ? year : ''}
@@ -63,7 +63,7 @@ export default function MonthNav({ month, year, basePath, extraParams }: Props) 
       <button
         onClick={() => navigate(1)}
         disabled={isCurrentMonth}
-        className="flex items-center justify-center rounded-lg text-[color:var(--primary)] hover:bg-[var(--primary-soft)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+        className="flex items-center justify-center rounded-lg text-[color:var(--primary-text)] hover:bg-[var(--primary-soft)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
         style={{ minWidth: 44, minHeight: 44 }}
         aria-label="Mes siguiente"
       >

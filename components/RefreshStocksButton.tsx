@@ -33,7 +33,8 @@ export default function RefreshStocksButton({ tickers }: { tickers: string[] }) 
     <button
       onClick={refresh}
       disabled={state === 'loading'}
-      className="font-semibold underline hover:opacity-70 transition-opacity disabled:opacity-60 inline-flex items-center gap-1"
+      style={{ color: 'var(--primary-text)' }}
+      className="min-h-[44px] font-semibold underline hover:opacity-70 transition-opacity disabled:opacity-60 inline-flex items-center gap-1"
     >
       <RefreshCw className={`w-3 h-3 ${state === 'loading' ? 'animate-spin' : ''}`} />
       {state === 'loading' ? 'Actualizando…' : state === 'error' ? 'No se pudo, reintentar' : 'Actualizar precios ahora'}

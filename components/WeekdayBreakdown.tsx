@@ -45,7 +45,7 @@ export default function WeekdayBreakdown({ expenses, monthLabel }: Props) {
   return (
     <div className="card p-4 lg:p-5">
       <div className="flex items-center justify-between mb-3">
-        <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Cuándo gastas</p>
+        <h2 className="text-sm font-bold" style={{ fontFamily: 'inherit', color: 'var(--ink)' }}>Cuándo gastas</h2>
         <span className="text-xs" style={{ color: 'var(--ink-3)' }}>{monthLabel}</span>
       </div>
       <div className="flex items-end gap-2" style={{ height: 124 }}>
@@ -63,14 +63,14 @@ export default function WeekdayBreakdown({ expenses, monthLabel }: Props) {
               onClick={() => setSelectedDow(selectedDow === i ? null : i)}
               className="flex-1 min-w-0 flex flex-col items-center justify-end gap-1 disabled:cursor-default"
             >
-              <p className={`text-[9px] font-bold tabular-nums whitespace-nowrap ${isSelected || (isPeak && selectedDow === null) ? '' : 'hidden sm:block'}`} style={{ color: isSelected || isPeak ? 'var(--primary-text)' : 'var(--ink-2)' }}>
+              <p className={`text-[11px] font-bold tabular-nums whitespace-nowrap ${isSelected || (isPeak && selectedDow === null) ? '' : 'hidden xl:block'}`} style={{ color: isSelected || isPeak ? 'var(--primary-text)' : 'var(--ink-2)' }}>
                 {d.total > 0 ? formatCLP(d.total) : ''}
               </p>
               <div
                 className="w-full rounded-t-lg transition-opacity"
                 style={{
                   height: h,
-                  background: isSelected || isPeak ? 'var(--primary)' : d.total > 0 ? 'rgba(77,147,255,0.30)' : 'var(--border)',
+                  background: isSelected || isPeak ? 'var(--primary)' : d.total > 0 ? 'color-mix(in srgb, var(--primary) 34%, var(--surface))' : 'var(--border)',
                   opacity: selectedDow !== null && !isSelected ? 0.45 : 1,
                 }}
               />
@@ -102,7 +102,7 @@ export default function WeekdayBreakdown({ expenses, monthLabel }: Props) {
                 <ExpenseRowIcon description={e.description ?? null} categoryName={e.category?.name ?? null}
                   categoryColor={e.category?.color ?? null} categoryBg={e.category?.bg_color ?? null} size={28} />
                 <div className="flex-1 min-w-0">
-                  <p className="text-[13px] font-semibold truncate" style={{ color: 'var(--ink)' }}>
+                  <p className="text-sm font-semibold truncate" style={{ color: 'var(--ink)' }}>
                     {e.description || e.category?.name || '—'}
                   </p>
                   <div className="flex items-center gap-1.5">
@@ -111,12 +111,12 @@ export default function WeekdayBreakdown({ expenses, monthLabel }: Props) {
                         {e.category.name}
                       </span>
                     )}
-                    <span className="text-[10px]" style={{ color: 'var(--ink-3)' }}>
+                    <span className="text-xs" style={{ color: 'var(--ink-3)' }}>
                       · {new Date(e.date + 'T12:00:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'short' })}
                     </span>
                   </div>
                 </div>
-                <p className="text-[13px] font-bold tabular-nums flex-shrink-0" style={{ color: 'var(--ink)' }}>
+                <p className="text-sm font-bold tabular-nums flex-shrink-0" style={{ color: 'var(--ink)' }}>
                   {formatCLP(e.amount)}
                 </p>
               </div>
