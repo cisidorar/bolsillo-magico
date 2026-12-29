@@ -152,8 +152,184 @@ function assignUnknownLines(
   }
 }
 
+// ═══ Formato "tabla de dos columnas" (dic 2026: nuevo empleador, LATAM) ══════
+// Segundo template, distinto al de Buk: no tiene "Label: valor" ni montos con
+// "$". El PDF trae una tabla HABERES | DESCUENTOS con cada fila en UNA sola
+// línea de texto ("Sueldo Base 30,00 3.372.506 Fondo Pens AFP Uno 10,00 359.162")
+// y los datos de cabecera salen como un bloque de etiquetas seguido de un
+// bloque de valores en el mismo orden. Para partir cada fila en sus dos mitades:
+//  · una fila con DOS ítems es haber (izquierda) + descuento (derecha);
+//  · una fila con UN solo ítem no dice de qué lado está (la columna vacía no
+//    deja texto), así que se decide por palabras clave y se verifica contra los
+//    totales que trae el propio PDF — si no cuadran, se busca la combinación
+//    que sí (resolveSide).
+// Todo se muestra igual en el formulario editable antes de guardar.
+
+const KNOWN_EMPLOYERS: Record<string, string> = {
+  '89862200-2': 'LATAM Airlines Group S.A.',
+}
+
+const COL_DESCUENTO_RE = /afp|pens|impuesto|comisi[oó]n|isapre|fonasa|salud|cesant|seguro|desc|anticipo|pr[eé]stamo|cuota|cotiz|apv|dental|legal|7%/i
+const COL_LEGAL_RE     = /afp|pens|impuesto|comisi[oó]n|isapre|fonasa|salud|cesant|seguro|cotiz|legal|7%/i
+const COL_NO_IMPON_RE  = /ayuda|colaci|moviliz|vi[aá]tico|conexi|teletrab|asignaci[oó]n familiar/i
+
+interface ColItem { label: string; amount: number; base: number | null }
+
+const BASE_TOKEN  = /^\d+,\d{1,2}$/
+const VALUE_TOKEN = /^(?:\d{1,3}(?:\.\d{3})+|\d+)$/
+
+/** "Sueldo Base 30,00 3.372.506 Fondo Pens AFP Uno 10,00 359.162" → 2 ítems. */
+function parseColumnarRow(line: string): ColItem[] {
+  const items: ColItem[] = []
+  let label: string[] = []
+  let base: number | null = null
+  for (const tok of line.trim().split(/\s+/)) {
+    if (label.length > 0 && base === null && BASE_TOKEN.test(tok)) { base = parseCLPNumber(tok); continue }
+    if (label.length > 0 && VALUE_TOKEN.test(tok)) {
+      const amount = parseCLPInt(tok)
+      if (amount !== null) items.push({ label: label.join(' '), amount, base })
+      label = []; base = null
+      continue
+    }
+    label.push(tok)
+  }
+  return items
+}
+
+/** Elige qué ítems van "de este lado" para que su suma dé `target`. Parte de
+ *  la suposición por palabras clave (`preferred`); si ya cuadra, la deja. Si no,
+ *  prueba todas las combinaciones (máx. 14 ítems) y toma la que cuadra
+ *  cambiando menos ítems. Sin target o sin solución: la suposición original. */
+function resolveSide(amounts: number[], preferred: boolean[], target: number | null): boolean[] {
+  const sumOf = (flags: boolean[]) => amounts.reduce((s, a, i) => s + (flags[i] ? a : 0), 0)
+  if (target === null || sumOf(preferred) === target || amounts.length > 14) return preferred
+  let best: boolean[] | null = null
+  let bestDist = Infinity
+  for (let mask = 0; mask < (1 << amounts.length); mask++) {
+    const flags = amounts.map((_, i) => (mask & (1 << i)) !== 0)
+    if (sumOf(flags) !== target) continue
+    const dist = flags.reduce((d, f, i) => d + (f !== preferred[i] ? 1 : 0), 0)
+    if (dist < bestDist) { best = flags; bestDist = dist }
+  }
+  return best ?? preferred
+}
+
+function amountAfterLabel(text: string, label: string): number | null {
+  const m = text.match(new RegExp(`${label}\\s*\\n\\s*(\\d{1,3}(?:\\.\\d{3})*|\\d+)`, 'i'))
+  return m ? parseCLPInt(m[1]) : null
+}
+
+export function isColumnarPayslip(text: string): boolean {
+  return /CAUSAL DE PAGO/i.test(text) && /LIQUIDO A PAGAR/i.test(text)
+    || /HABERES\s+BASE\s+VALOR\s+DESCUENTOS\s+BASE\s+VALOR/i.test(text)
+}
+
+function prettyColumnarLabel(label: string): string {
+  return label.replace(/^Gratificacion Legal Mensu$/i, 'Gratificación legal mensual')
+}
+
+function parseColumnarPayslip(text: string): ParsedPayslip {
+  // ── Mes: "Liquidación de Sueldo del mes de Diciembre de 2026." ────────────
+  let month: number | null = null
+  let year: number | null = null
+  const mes = text.match(/Liquidaci[oó]n de Sueldo del mes de\s+([A-Za-záéíóúñ]+)\s+de\s+(\d{4})/i)
+  if (mes) { month = MESES[mes[1].toLowerCase()] ?? null; year = parseInt(mes[2], 10) }
+
+  // ── Empleador (solo viene el RUT; el nombre sale de la lista de conocidos) ─
+  const rutEmp = text.match(/RUT EMPRESA:\s*([\dkK.-]+)/i)?.[1] ?? null
+  const employerRut = rutEmp
+  const employerName = rutEmp ? KNOWN_EMPLOYERS[rutEmp.replace(/\./g, '').toLowerCase()] ?? null : null
+
+  // ── Trabajador: bloque de valores tras NOMBRE / R.U.T. / FECHA INGRESO ─────
+  const lines = text.split('\n').map(l => l.trim())
+  const rutIdx = lines.findIndex(l => /^\d{7,8}-[\dkK]$/.test(l))
+  const employeeRut = rutIdx >= 0 ? lines[rutIdx] : null
+  const employeeName = rutIdx > 0 ? lines[rutIdx - 1] || null : null
+  const ingreso = rutIdx >= 0 ? lines.slice(rutIdx + 1, rutIdx + 4).find(l => /^\d{2}\/\d{2}\/\d{4}$/.test(l)) : undefined
+  let contractStart: string | null = null
+  if (ingreso) { const [d, m, y] = ingreso.split('/'); contractStart = `${y}-${m}-${d}` }
+
+  const afp = lines.find(l => /^AFP\s+\S+/i.test(l)) ?? null
+  // Con nombre detrás ("Isapre Banmédica"): la etiqueta de cabecera "ISAPRE" va sola.
+  const isapre = lines.find(l => /^(Isapre|Fonasa)\s+\S+/i.test(l)) ?? (lines.includes('Fonasa') ? 'Fonasa' : null)
+  const plan = lines.find(l => /^\d+,\d+\s*UF$/i.test(l)) ?? null
+  const saludLabel = isapre ? (plan ? `${isapre} ${plan}` : isapre) : null
+
+  // ── Tabla de haberes / descuentos ─────────────────────────────────────────
+  const tableStart = text.search(/HABERES\s+BASE\s+VALOR\s+DESCUENTOS\s+BASE\s+VALOR/i)
+  const tableText = tableStart >= 0
+    ? text.slice(text.indexOf('\n', tableStart) + 1, (() => { const e = text.search(/\nTOTAL HABERES/i); return e > tableStart ? e : undefined })())
+    : ''
+  const rows = tableText.split('\n').map(l => l.trim()).filter(Boolean).map(parseColumnarRow).filter(r => r.length > 0)
+
+  type Tagged = ColItem & { side: 'L' | 'R' | null }
+  const tagged: Tagged[] = []
+  for (const row of rows) {
+    if (row.length >= 2) { tagged.push({ ...row[0], side: 'L' }); tagged.push({ ...row[1], side: 'R' }) }
+    else tagged.push({ ...row[0], side: null })
+  }
+
+  const totalHaberesPdf   = amountAfterLabel(text, 'TOTAL HABERES')
+  const legalesPdf        = amountAfterLabel(text, 'DESCUENTOS LEGALES')
+  const variosPdf         = amountAfterLabel(text, 'DESCUENTOS VARIOS')
+  const liquido           = amountAfterLabel(text, 'LIQUIDO A PAGAR')
+  const imponiblePdf      = text.match(/IMPONIBLE\s+(\d{1,3}(?:\.\d{3})*)/i)?.[1]
+  const imponible         = imponiblePdf ? parseCLPInt(imponiblePdf) : null
+
+  // 1) ¿haber o descuento? — lado conocido por posición; el resto por palabras
+  //    clave y, si el total de haberes no cuadra, por combinación exacta.
+  const guessHaber = tagged.map(t => t.side === 'L' ? true : t.side === 'R' ? false : !COL_DESCUENTO_RE.test(t.label))
+  const flexible = tagged.map(t => t.side === null)
+  const unknownIdx = tagged.map((_, i) => i).filter(i => flexible[i])
+  const knownHaberSum = tagged.reduce((s, t, i) => s + (!flexible[i] && guessHaber[i] ? t.amount : 0), 0)
+  const resolvedUnknown = resolveSide(
+    unknownIdx.map(i => tagged[i].amount),
+    unknownIdx.map(i => guessHaber[i]),
+    totalHaberesPdf === null ? null : totalHaberesPdf - knownHaberSum,
+  )
+  const isHaber = guessHaber.map((g, i) => flexible[i] ? resolvedUnknown[unknownIdx.indexOf(i)] : g)
+  const haberes    = tagged.filter((_, i) => isHaber[i])
+  const descuentos = tagged.filter((_, i) => !isHaber[i])
+
+  // 2) haberes imponibles vs no imponibles — contra la base IMPONIBLE del PDF
+  const imponiblePref = haberes.map(h => !COL_NO_IMPON_RE.test(h.label))
+  const imponibleFlags = resolveSide(haberes.map(h => h.amount), imponiblePref, imponible)
+  const toLine = (t: ColItem): BreakdownLine => ({ label: prettyColumnarLabel(t.label), amount: t.amount })
+
+  // 3) descuentos legales vs varios — contra "DESCUENTOS LEGALES" del PDF
+  const legalPref = descuentos.map(d => COL_LEGAL_RE.test(d.label))
+  const legalFlags = resolveSide(descuentos.map(d => d.amount), legalPref, legalesPdf)
+
+  const sum = (l: { amount: number }[]) => l.reduce((s, x) => s + x.amount, 0)
+  const descuentosLegales = descuentos.filter((_, i) => legalFlags[i]).map(toLine)
+  const otrosDescuentos   = descuentos.filter((_, i) => !legalFlags[i]).map(toLine)
+
+  const sueldoRow = tagged.find(t => /^sueldo base$/i.test(t.label))
+  const totalDescuentos =
+    legalesPdf !== null || variosPdf !== null
+      ? (legalesPdf ?? sum(descuentosLegales)) + (variosPdf ?? sum(otrosDescuentos))
+      : sum(descuentos)
+
+  return {
+    month, year,
+    employerName, employerRut,
+    employeeName, employeeRut,
+    position: null, contractType: null, contractStart,
+    daysWorked: sueldoRow?.base ? Math.round(sueldoRow.base) : null,
+    ufValue: null,
+    previsionLabel: afp, saludLabel,
+    haberesImponibles: haberes.filter((_, i) => imponibleFlags[i]).map(toLine),
+    haberesNoImponibles: haberes.filter((_, i) => !imponibleFlags[i]).map(toLine),
+    descuentosLegales, otrosDescuentos,
+    totalHaberes: totalHaberesPdf ?? sum(haberes),
+    totalDescuentos,
+    liquido,
+  }
+}
+
 export function parsePayslipText(text: string): ParsedPayslip {
   const flat = text.replace(/\r/g, '')
+  if (isColumnarPayslip(flat)) return parseColumnarPayslip(flat)
 
   // ── Mes ──────────────────────────────────────────────────────────────────
   let month: number | null = null

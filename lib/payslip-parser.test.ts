@@ -135,6 +135,116 @@ TOTAL HABERES $ 2.833.231 TOTAL DESCUENTOS $ 530.463`
   })
 })
 
+// Texto tal cual lo entrega unpdf para la liquidación de diciembre 2026 del
+// formato "tabla de dos columnas" (nombre, RUT, nº de personal y cuenta
+// anonimizados; los montos son los reales).
+const COLUMNAR = `OBSERVACIONES
+RUT EMPRESA: 89862200-2
+CAUSAL DE PAGO Liquidación de Sueldo del mes de Diciembre de 2026. FECHA 31/12/2026
+NOMBRE
+R.U.T.
+FECHA INGRESO
+Nro.Personal
+PEREZ SOTO MARIA JOSE
+11111111-1
+01/12/2026
+00000001
+SUELDO BASE
+C.COSTO
+BANCO
+CUENTA CTE.
+3.372.506
+LACLE00S35
+Banco de Chile
+0000000000
+A.F.P.
+ISAPRE
+PLAN ISAPRE
+SEGURO SALUD
+AFP Uno
+Isapre Banmédica
+4,12 UF
+IMPONIBLE 3.591.621 TRIBUTABLE 2.964.525
+HABERES BASE VALOR DESCUENTOS BASE VALOR
+Sueldo Base 30,00 3.372.506 Fondo Pens AFP Uno 10,00 359.162
+Gratificacion Legal Mensu 219.115 Impuesto Unico Retenido 8,00 110.487
+Ayuda Costos de Conexión 10.000 Comisión AFP Uno 0,46 16.521
+7% Legal Banmedica 7,00 251.413
+Desc Exten. Adm LACL 11.686
+TOTAL HABERES
+3.601.621
+DESCUENTOS LEGALES
+737.583
+ALCANCE LIQUIDO
+2.864.038
+DESCUENTOS VARIOS
+11.686
+LIQUIDO A PAGAR
+2.852.352- = - =
+Fecha Emisión : 29/12/2026 Hora Emisión : 10:51:27
+Fecha de Tipo de Cambio : 30/11/2026 N° Bp : 00020900
+Tipo de Cambio : 1.034
+FIRMA AUTORIZADA`
+
+describe('parsePayslipText — formato de tabla de dos columnas (dic 2026)', () => {
+  const p = parsePayslipText(COLUMNAR)
+  const sum = (l: { amount: number }[]) => l.reduce((s, x) => s + x.amount, 0)
+
+  it('mes, año y empleador (por RUT)', () => {
+    expect(p.month).toBe(12)
+    expect(p.year).toBe(2026)
+    expect(p.employerRut).toBe('89862200-2')
+    expect(p.employerName).toBe('LATAM Airlines Group S.A.')
+  })
+  it('trabajador, fecha de ingreso, AFP y salud', () => {
+    expect(p.employeeName).toBe('PEREZ SOTO MARIA JOSE')
+    expect(p.employeeRut).toBe('11111111-1')
+    expect(p.contractStart).toBe('2026-12-01')
+    expect(p.daysWorked).toBe(30)
+    expect(p.previsionLabel).toBe('AFP Uno')
+    expect(p.saludLabel).toBe('Isapre Banmédica 4,12 UF')
+  })
+  it('haberes: imponibles según la base IMPONIBLE, el resto no imponible', () => {
+    expect(p.haberesImponibles).toEqual([
+      { label: 'Sueldo Base', amount: 3372506 },
+      { label: 'Gratificación legal mensual', amount: 219115 },
+    ])
+    expect(p.haberesNoImponibles).toEqual([{ label: 'Ayuda Costos de Conexión', amount: 10000 }])
+  })
+  it('descuentos: las filas de un solo ítem (7% salud, Desc Exten.) caen del lado correcto', () => {
+    expect(p.descuentosLegales).toEqual([
+      { label: 'Fondo Pens AFP Uno', amount: 359162 },
+      { label: 'Impuesto Unico Retenido', amount: 110487 },
+      { label: 'Comisión AFP Uno', amount: 16521 },
+      { label: '7% Legal Banmedica', amount: 251413 },
+    ])
+    expect(p.otrosDescuentos).toEqual([{ label: 'Desc Exten. Adm LACL', amount: 11686 }])
+  })
+  it('totales y líquido', () => {
+    expect(p.totalHaberes).toBe(3601621)
+    expect(p.totalDescuentos).toBe(749269)
+    expect(p.liquido).toBe(2852352)
+  })
+  it('el desglose suma los totales', () => {
+    expect(sum(p.haberesImponibles) + sum(p.haberesNoImponibles)).toBe(p.totalHaberes)
+    expect(sum(p.descuentosLegales) + sum(p.otrosDescuentos)).toBe(p.totalDescuentos)
+    expect(p.totalHaberes! - p.totalDescuentos!).toBe(p.liquido)
+  })
+  it('una fila de un solo ítem en la columna de haberes se detecta con los totales', () => {
+    // "Bono Cumplimiento" sola en su fila: sin palabra clave de descuento, y el
+    // total de haberes solo cuadra si se cuenta como haber.
+    const conBono = COLUMNAR
+      .replace('Desc Exten. Adm LACL 11.686', 'Desc Exten. Adm LACL 11.686\nBono Cumplimiento 100.000')
+      .replace('TOTAL HABERES\n3.601.621', 'TOTAL HABERES\n3.701.621')
+    const q = parsePayslipText(conBono)
+    expect([...q.haberesImponibles, ...q.haberesNoImponibles].some(l => l.label === 'Bono Cumplimiento')).toBe(true)
+    expect(q.descuentosLegales.some(l => l.label === 'Bono Cumplimiento')).toBe(false)
+  })
+  it('no confunde el formato de Buk: ese sigue por su camino', () => {
+    expect(parsePayslipText(SAMPLE).employerName).toBe('Asesoría, Consultoría y Desarrollo FIAH SpA')
+  })
+})
+
 describe('parsePayslipText — liquidación de Buk, agosto 2025 (Teletrabajo y Adicional Salud)', () => {
   const AGO = `Liquidación de Sueldo
 Empleador: Buk SpA (76.691.442-k)
