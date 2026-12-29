@@ -263,7 +263,7 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
   const [billUploader, setBillUploader] = useState<UtilityKind | null>(null)
   const [divForm, setDivForm]     = useState(false)
   const [utilsForm, setUtilsForm] = useState(false)
-  // Registrar comprobantes que llegaron por WhatsApp o correo: reemplaza a Estado
+  // Registrar comprobantes que llegaron por correo: reemplaza a Estado
   // mientras se suben. `id` null = varios, sin partir de una cuenta.
   const [register, setRegister] = useState<{ id: string | null } | null>(null)
   const [payFor, setPayFor]       = useState<Charge | null>(null)
@@ -466,7 +466,7 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
           key={register.id ?? 'varios'} today={today} api={uploadApi} initial={[]}
           first={registerItems.find(i => i.id === register.id) ?? null}
           items={registerItems.filter(i => i.id === register.id || i.month >= addMonths(selectedMonth + '-01', -1).slice(0, 7))}
-          copy={{ title: 'Registra los comprobantes', hint: 'Los que te mandaron por WhatsApp o correo. Elígelos juntos: los marcamos al leerlos.', submit: 'Registrar' }}
+          copy={{ title: 'Registra los comprobantes', hint: 'Los que te llegaron por correo. Elígelos juntos: los marcamos al leerlos.', submit: 'Registrar' }}
           onBack={() => setRegister(null)}
           onSent={async (_, complete) => { router.refresh(); if (complete) setRegister(null) }}
         />

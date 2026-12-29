@@ -8,7 +8,7 @@ import { getNowChile } from '@/lib/utils'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-// La dueña registra un comprobante que le llegó por fuera (WhatsApp, correo). Con
+// La dueña registra un comprobante que le llegó por correo. Con
 // su sesión y RLS. No se compara con las cuentas esperadas: lo está mirando ella.
 export async function POST(request: Request) {
   if (Number(request.headers.get('content-length') ?? 0) > MAX_FILE_BYTES + 100_000) return reply({ error: 'El archivo pesa más de 4 MB' }, 413)
