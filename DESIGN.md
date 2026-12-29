@@ -228,6 +228,17 @@ Una lista de movimientos en el tiempo es un solo libro agrupado por mes, con fil
 ### Alert Severity Hierarchy (signature system)
 The project's most distinctive, load-bearing component convention: coral banner (urgent, today, max one per screen) → gold chip (soon, inline, never banner-sized) → mint (confirmation only, never actionable). See the Named Rule under Colors; this governs every alert-shaped surface in the app, from budget overruns to statement due dates to investment signals.
 
+## Portada pública
+
+La portada (`app/(marketing)/page.tsx`) habla con el logo, no con tarjetas de la app: **bolsillo** (medio círculo, `border-radius: 0 0 9999px 9999px` en proporción 2:1), azul, blanco, azul marino y estrella dorada.
+
+- **El bolsillo guarda algo.** Solo se dibuja cuando contiene un dato (compras del próximo pago, sueldo que queda) o como cierre de página. Si muestra una parte, se rellena por área, no por alto.
+- **Cada sección tiene su propia forma y se puede tocar:** boletas, tira de días, frase, bolsillo, calendario, cuenta cortada en cuatro. Nunca texto a un lado y tarjeta al otro repetido.
+- **Color por bloque completo.** Azul abre y cierra, azul marino para el sueldo, dorado para quien llega por un arriendo. Acá el dorado es marca, no aviso; dentro de la app sigue significando «pronto».
+- **Una acción principal:** «Probar la demo», dorada sobre el azul.
+- **Un solo movimiento automático:** la primera boleta cae al bolsillo. Lo demás responde a la persona.
+- Datos ficticios y rotulados como ejemplo; nunca la dueña ni la propiedad.
+
 ## Do's and Don'ts
 
 ### Do:

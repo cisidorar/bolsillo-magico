@@ -1,57 +1,34 @@
 import Link from 'next/link'
-import { ArrowRight, ShieldCheck, Download, Landmark, ChevronDown, Plane, TrendingUp, Building2 } from 'lucide-react'
-import { formatCLP, getNowChile, nextPaydayDate } from '@/lib/utils'
-import ProximosPagosDemo from '@/components/landing/ProximosPagosDemo'
-import SueldoDemo from '@/components/landing/SueldoDemo'
-import FijosDemo from '@/components/landing/FijosDemo'
-import PorCobrarDemo from '@/components/landing/PorCobrarDemo'
+import { ChevronDown } from 'lucide-react'
+import { getNowChile, nextPaydayDate, daysBetween, formatCLP } from '@/lib/utils'
+import BolsilloHero from '@/components/landing/BolsilloHero'
+import DiaDeCompra from '@/components/landing/DiaDeCompra'
+import FraseGasto from '@/components/landing/FraseGasto'
+import SueldoBolsillo from '@/components/landing/SueldoBolsillo'
+import MesDeFijos from '@/components/landing/MesDeFijos'
+import CuentaDividida from '@/components/landing/CuentaDividida'
 import ArriendoMuestra from '@/components/landing/ArriendoMuestra'
 import MobileCta from '@/components/landing/MobileCta'
 import WaitlistForm from '@/components/landing/WaitlistForm'
+import { MONTHS } from '@/components/landing/fechas'
 import { SiteHeader, SiteFooter } from '@/components/site/SiteChrome'
 
-// ── Landing pública (nov 2026) ──────────────────────────────────────────────
-// Vuelve a ser pública, con el registro todavía cerrado: el objetivo es que se
-// entienda qué hace distinto a Bolsillo Mágico, dejar probarlo ahí mismo y
-// juntar solicitudes de acceso. Nada de cuentas gratis prometidas.
-//
-// Cada pilar trae un pedazo de interfaz real (mismos tokens y .card que la
-// app) con datos ficticios — nunca nombres ni montos reales — y los tres que
-// se pueden tocar (hero, sueldo, fijos) responden. Server Component: solo las
-// demos, la barra móvil y el formulario son clientes.
+// ── Landing pública (rediseño dic 2026) ─────────────────────────────────────
+// El mundo es el logo: bolsillo (medio círculo), azul, blanco y estrella dorada.
+// Cada sección tiene su propia forma y se puede tocar; nada de texto a un lado y
+// tarjeta al otro. Reglas en DESIGN.md, «Portada pública». Datos ficticios
+// siempre, y nunca el nombre de la dueña ni de la propiedad.
 
-const MONTHS = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre']
-
-function Pillar({ id, title, children, visual, flip }: {
-  id: string; title: string; children: React.ReactNode; visual: React.ReactNode; flip?: boolean
-}) {
-  return (
-    <section id={id} className="grid lg:grid-cols-2 gap-8 lg:gap-16 items-center scroll-mt-24">
-      <div className={flip ? 'lg:order-2' : ''}>
-        <h2 className="text-3xl lg:text-4xl font-semibold leading-tight text-balance" style={{ color: 'var(--ink)' }}>{title}</h2>
-        <div className="mt-4 space-y-3 text-base leading-relaxed max-w-[60ch]" style={{ color: 'var(--ink-2)' }}>
-          {children}
-        </div>
-      </div>
-      <div className={flip ? 'lg:order-1' : ''}>{visual}</div>
-    </section>
-  )
-}
+const H2 = 'font-semibold leading-[1.05] text-balance'
+const h2Size = { fontSize: 'clamp(2.1rem, 4.6vw, 3.75rem)', letterSpacing: '-0.02em' }
+const wrap = 'mx-auto max-w-6xl px-5 sm:px-8'
 
 export default function LandingPage() {
-  // El ciclo de sueldo se dibuja con fechas de verdad (último día hábil), para
-  // que no envejezca; los montos son ficticios.
   const { dateStr: today, year, month } = getNowChile()
-  const prevY = month === 1 ? year - 1 : year
   const prevM = month === 1 ? 12 : month - 1
+  const prevY = month === 1 ? year - 1 : year
   const lastPay = nextPaydayDate(`${prevY}-${String(prevM).padStart(2, '0')}-01`, null, true)!
   const nextPay = nextPaydayDate(today, null, true)
-  const daysToPay = nextPay
-    ? Math.round((new Date(nextPay + 'T12:00:00').getTime() - new Date(today + 'T12:00:00').getTime()) / 86_400_000)
-    : null
-  const paidMonth = MONTHS[Number(lastPay.slice(5, 7)) - 1]
-
-  const cycle = { lastPay, nextPay, today, payslipDone: true, paidMonthName: paidMonth, daysToPay }
 
   return (
     <div style={{ background: 'var(--bg)', color: 'var(--ink)' }}>
@@ -63,232 +40,130 @@ export default function LandingPage() {
       <SiteHeader home />
 
       <main id="contenido">
-        {/* ── Hero ──
-            En teléfono el orden es título → demo → botones: así lo primero que
-            se ve después del título es la fecha de pago, no dos botones. En
-            escritorio la demo ocupa la columna derecha. */}
-        <section className="mx-auto max-w-6xl px-4 sm:px-6 pt-8 pb-16 lg:pt-20 lg:pb-24 grid lg:grid-cols-[0.85fr_1.15fr] gap-x-14 gap-y-8 lg:items-center">
-          <div className="min-w-0 lg:col-start-1 lg:row-start-1 lg:self-end">
-            <h1 className="lp-hero-in font-semibold leading-[1.05] text-balance" style={{ fontSize: 'clamp(2.3rem, 5.6vw, 3.75rem)', letterSpacing: '-0.02em', color: 'var(--ink)' }}>
-              Que el estado de cuenta no te pille por sorpresa.
-            </h1>
-            <p className="lp-hero-in mt-5 text-lg leading-relaxed max-w-[50ch]" style={{ color: 'var(--ink-2)', ['--i' as string]: 1 }}>
-              Bolsillo Mágico es una app para llevar tus gastos. Ves cuánto viene en tu tarjeta, cuándo lo pagas y cuánto te queda del sueldo.
-            </p>
-            <p className="lp-hero-in mt-4 inline-flex items-center gap-2 text-sm font-semibold" style={{ color: 'var(--ink-2)', ['--i' as string]: 2 }}>
-              <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--primary-text)' }} aria-hidden />
-              Sin conectarse a tu banco ni pedir su clave.
-            </p>
-          </div>
-          <div className="lp-hero-in min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-2" style={{ ['--i' as string]: 2 }}>
-            <ProximosPagosDemo />
-          </div>
-          <div className="lp-hero-in min-w-0 lg:col-start-1 lg:row-start-2 lg:self-start" style={{ ['--i' as string]: 3 }}>
-            <div id="hero-actions" className="flex flex-col sm:flex-row gap-3">
-              <Link href="/demo" className="cta-primary inline-flex items-center justify-center gap-2 min-h-[52px] px-6 rounded-2xl text-base font-bold transition-transform active:scale-[.98]">
-                Probar la demo <ArrowRight className="w-4 h-4" aria-hidden />
-              </Link>
-              <a href="#lista" className="inline-flex items-center justify-center min-h-[52px] px-6 rounded-2xl text-base font-bold border transition-transform active:scale-[.98]"
-                 style={{ color: 'var(--primary-text)', background: 'var(--surface)', borderColor: 'var(--primary-text)', borderWidth: 1.5 }}>
-                Pedir acceso
-              </a>
+        <section className="hero-gradient lp-on-color overflow-hidden" style={{ color: '#FFFFFF' }}>
+          <div className="mx-auto max-w-[1320px] px-5 sm:px-8 pt-8 pb-14 lg:pt-10 lg:pb-20 lg:min-h-[calc(100svh-72px)] grid lg:grid-cols-[1fr_1.05fr] gap-x-12 gap-y-6 items-center">
+            <div className="min-w-0">
+              <h1 className="lp-hero-in font-semibold leading-[1.02] text-balance" style={{ fontSize: 'clamp(2.6rem, 6vw, 5.25rem)', letterSpacing: '-0.025em' }}>
+                Que la tarjeta no te pille por sorpresa.
+              </h1>
+              <p className="lp-hero-in mt-6 text-lg lg:text-xl leading-relaxed max-w-[42ch]" style={{ ['--i' as string]: 1 }}>
+                Bolsillo Mágico es una app para llevar tus gastos. Te dice cuánto vas a pagar, qué día y cuánto te queda del sueldo.
+              </p>
+              <div id="hero-actions" className="lp-hero-in mt-8 flex flex-wrap items-center gap-x-3 gap-y-3" style={{ ['--i' as string]: 2 }}>
+                <Link href="/demo" className="inline-flex items-center justify-center min-h-[56px] px-5 sm:px-7 rounded-2xl text-lg font-bold transition-transform active:scale-[.98]" style={{ background: '#FFC23C', color: '#0E2A52' }}>
+                  Probar la demo
+                </Link>
+                <a href="#lista" className="inline-flex items-center justify-center min-h-[56px] px-2 sm:px-5 rounded-2xl text-lg font-bold underline underline-offset-[6px] decoration-2">Pedir acceso</a>
+              </div>
+              <p className="mt-5 text-base">
+                ¿Llegaste por tu arriendo?{' '}
+                <a href="#arriendo" className="font-bold underline underline-offset-4 inline-flex items-center min-h-[44px]">Esto es para ti</a>
+              </p>
             </div>
-            <p className="mt-4 text-sm" style={{ color: 'var(--ink-2)' }}>
-              La demo funciona sin cuenta y con datos de ejemplo.
-            </p>
-            <p className="text-sm" style={{ color: 'var(--ink-2)' }}>
-              ¿Llegaste por tu arriendo?{' '}
-              <a href="#arriendo" className="font-bold inline-flex items-center min-h-[44px]" style={{ color: 'var(--primary-text)' }}>Mira cómo funciona para ti</a>
-            </p>
+            <BolsilloHero />
           </div>
         </section>
 
-        {/* ── Lo de siempre vs. esto ── */}
-        <section className="mx-auto max-w-6xl px-4 sm:px-6 pb-20 lg:pb-28">
-          <h2 className="text-3xl lg:text-4xl font-semibold leading-tight text-balance max-w-[22ch]" style={{ color: 'var(--ink)' }}>
-            Saber cuánto gastaste no alcanza.
-          </h2>
-          <div className="mt-8 grid lg:grid-cols-[1fr_1.35fr] gap-4 lg:gap-6 items-stretch">
-            <div className="rounded-3xl p-6 lg:p-8" style={{ background: 'var(--surface-2)' }}>
-              <p className="text-sm font-semibold" style={{ color: 'var(--ink-2)' }}>Una app de gastos cualquiera</p>
-              <p className="text-2xl lg:text-3xl font-semibold mt-3 leading-snug" style={{ color: 'var(--ink-2)' }}>
-                Gastaste <span className="tabular-nums">{formatCLP(831800)}</span> este mes.
-              </p>
-            </div>
-            <div className="card p-6 lg:p-8" style={{ boxShadow: '0 18px 40px var(--shadow)' }}>
-              <p className="text-sm font-semibold" style={{ color: 'var(--primary-text)' }}>Bolsillo Mágico</p>
-              <p className="text-2xl lg:text-3xl font-semibold mt-3 leading-snug" style={{ color: 'var(--ink)' }}>
-                Tu estado de la Visa va en <span className="tabular-nums">{formatCLP(412380)}</span> y lo pagas el 5. Del sueldo de {paidMonth} te quedan <span className="tabular-nums">{formatCLP(618200)}</span>.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* ── Pilares ── */}
-        <div id="pilares" className="mx-auto max-w-6xl px-4 sm:px-6 pb-20 space-y-20 lg:space-y-28 scroll-mt-20">
-
-          <Pillar
-            id="tarjeta"
-            title="Tu tarjeta, como la ve tu banco."
-            visual={
-              <div className="card p-5 lg:p-6 space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Visa · Cupo usado</p>
-                    <p className="text-xs mt-0.5" style={{ color: 'var(--ink-3)' }}>Estado en curso · cierra el 20, vence el 5</p>
-                  </div>
-                </div>
-                <p className="text-3xl font-extrabold tabular-nums" style={{ fontFamily: 'var(--font-fredoka), sans-serif', color: 'var(--ink)' }}>{formatCLP(412380)}</p>
-                <div className="h-2 rounded-full overflow-hidden" style={{ background: 'var(--surface-2)' }}>
-                  <div className="lp-fill h-full rounded-full" style={{ width: '60%', background: 'var(--primary)' }} />
-                </div>
-                <ul className="space-y-2.5 pt-1">
-                  {[
-                    ['Notebook', 'cuota 3 de 6', 89990],
-                    ['Supermercado', 'día 12', 64320],
-                    ['Uber', 'día 14', 7840],
-                  ].map(([name, sub, amt]) => (
-                    <li key={name as string} className="flex items-center justify-between gap-3">
-                      <span>
-                        <span className="text-sm font-semibold" style={{ color: 'var(--ink)' }}>{name}</span>
-                        <span className="text-xs ml-2" style={{ color: 'var(--ink-3)' }}>{sub}</span>
-                      </span>
-                      <span className="text-sm font-bold tabular-nums" style={{ color: 'var(--ink)' }}>{formatCLP(amt as number)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            }
-          >
-            <p>Cada gasto se puede ver en el mes en que compraste o en el estado de cuenta donde va a caer. Las cuotas aparecen en el mes que las pagas, no todas de golpe.</p>
-            <p>Sabes cuánto llevas del cupo y cuántos días faltan para el cierre, por tarjeta.</p>
-          </Pillar>
-
-          <Pillar
-            id="sueldo"
-            flip
-            title="Tu sueldo, y lo que te queda de él."
-            visual={<SueldoDemo cycle={cycle} />}
-          >
-            <p>Si te pagan a fin de mes, con ese sueldo vives el mes siguiente. Bolsillo Mágico lo cuenta así: te muestra cuánto queda, cuándo llega el próximo pago y qué ya está comprometido con cuotas y cobros fijos.</p>
-            <p>Si activas la lectura de liquidaciones, subes el PDF y el ingreso del mes se registra solo.</p>
-          </Pillar>
-
-          <Pillar
-            id="fijos"
-            title="Lo fijo que se te olvida."
-            visual={<FijosDemo />}
-          >
-            <p>Suscripciones, cuotas y cuentas que se registran solas el día que corresponde. Si un cobro sube de precio, te enteras.</p>
-            <p>Y si algo se repite cada mes sin que lo hayas marcado como fijo, la app te lo sugiere.</p>
-          </Pillar>
-
-          <Pillar
-            id="deben"
-            flip
-            title="Cuando pagas por otros, sabes quién te debe."
-            visual={<PorCobrarDemo />}
-          >
-            <p>Pagas la cena de cuatro con tu tarjeta. Bolsillo Mágico divide el gasto: en tus gastos queda solo tu parte, y tu estado de cuenta sigue mostrando el total que cobra el banco.</p>
-            <p>Ves quién te debe, desde cuándo y cuánto, y puedes recordárselo por WhatsApp.</p>
-          </Pillar>
-
-          <Pillar
-            id="registrar"
-            title="Cargar tus gastos toma segundos."
-            visual={
-              <div className="card p-5 lg:p-6 space-y-4">
-                <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Nuevo gasto</p>
-                <p className="text-4xl font-extrabold tabular-nums" style={{ fontFamily: 'var(--font-fredoka), sans-serif', color: 'var(--ink)' }}>{formatCLP(18500)}</p>
-                <div>
-                  <p className="text-xs font-semibold mb-2" style={{ color: 'var(--ink-2)' }}>Categoría</p>
-                  <div className="flex flex-wrap gap-2">
-                    {['Comida', 'Transporte', 'Salud', 'Compras'].map((c, i) => (
-                      <span key={c} className="px-3.5 py-2 rounded-xl text-sm font-semibold"
-                            style={i === 0 ? { background: 'var(--primary-soft)', color: 'var(--primary-text)' } : { background: 'var(--surface-2)', color: 'var(--ink-2)' }}>{c}</span>
-                    ))}
-                  </div>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold mb-2" style={{ color: 'var(--ink-2)' }}>Pagaste con</p>
-                  <div className="flex flex-wrap gap-2">
-                    {['Visa', 'Débito', 'Efectivo'].map((c, i) => (
-                      <span key={c} className="px-3.5 py-2 rounded-xl text-sm font-semibold"
-                            style={i === 0 ? { background: 'var(--primary-soft)', color: 'var(--primary-text)' } : { background: 'var(--surface-2)', color: 'var(--ink-2)' }}>{c}</span>
-                    ))}
-                  </div>
-                </div>
-                <p className="text-sm rounded-2xl p-3.5" style={{ background: 'var(--surface-2)', color: 'var(--ink-2)' }}>
-                  La fecha ya viene en hoy, y la app calcula en qué estado de la Visa cae.
-                </p>
-              </div>
-            }
-          >
-            <p>Todo lo de arriba sale de lo que registras, y registrar es corto: un gasto es el monto, la categoría y con qué pagaste. Lo demás lo calcula la app: en qué estado cae y cuándo lo pagas.</p>
-            <p>Lo fijo se registra solo, y si ya llevas tus gastos en una planilla, los importas en CSV. Nunca pedimos tu clave del banco.</p>
-          </Pillar>
-
-          <section aria-labelledby="modulos">
-            <h2 id="modulos" className="text-2xl lg:text-3xl font-semibold leading-tight" style={{ color: 'var(--ink)' }}>Y solo si te sirve, se suma lo demás.</h2>
-            <ul className="mt-6 grid sm:grid-cols-3 gap-x-10 gap-y-6">
-              {([
-                [Plane, 'Viajes compartidos', 'Cada persona ve su parte. Si reparten según el sueldo, solo se comparte el porcentaje.'],
-                [TrendingUp, 'Ahorro e inversiones', 'Depósitos, cuentas de ahorro y acciones en dólares, junto a tu patrimonio.'],
-                [Building2, 'Una propiedad en arriendo', 'El arriendo, las cuentas del mes y sus comprobantes, aparte de tus gastos.'],
-              ] as const).map(([Icon, t, d]) => (
-                <li key={t}>
-                  <Icon className="w-6 h-6" style={{ color: 'var(--primary-text)' }} aria-hidden />
-                  <p className="mt-2 text-lg font-semibold" style={{ color: 'var(--ink)' }}>{t}</p>
-                  <p className="mt-1 text-base leading-relaxed" style={{ color: 'var(--ink-2)' }}>{d}</p>
-                </li>
-              ))}
-            </ul>
+        <div id="pilares" className="scroll-mt-[72px]">
+          <section id="tarjeta" className={`${wrap} py-20 lg:py-32`}>
+            <h2 className="text-xl lg:text-2xl font-semibold mb-6" style={{ color: 'var(--ink-2)' }}>Un día puede ser un mes más para pagar.</h2>
+            <DiaDeCompra />
+            <p className="mt-4 text-base max-w-[62ch]" style={{ color: 'var(--ink-3)' }}>
+              Ejemplo con una tarjeta que cierra el 20 y vence el 5. Vale si pagas el total facturado: en cuotas o pagando el mínimo hay intereses.
+            </p>
           </section>
 
-          {/* Quien llega por un arriendo: no es usuario de la app y no busca una. */}
-          <Pillar id="arriendo" title="¿Te llegó un enlace por tu arriendo?" visual={<ArriendoMuestra month={MONTHS[month - 1]} />}>
-            <p>Quien te arrienda usa Bolsillo Mágico para ordenar los pagos. Tú no necesitas cuenta ni instalar nada: tu enlace abre una página donde ves qué falta este mes y subes tus comprobantes.</p>
-            <p>Esa página no te pide claves ni datos de tu tarjeta, y no se paga por ahí. Lo que subes lo ve quien te arrienda, no las demás personas que usan la app.</p>
-            <p>¿Perdiste el enlace? Búscalo en tu correo o pídeselo a quien te arrienda.</p>
-            <Link href="/seguridad#arriendo" className="font-bold inline-flex items-center min-h-[44px]" style={{ color: 'var(--primary-text)' }}>Qué se guarda y quién lo ve</Link>
-          </Pillar>
+          <section id="registrar" className="py-20 lg:py-28" style={{ background: 'var(--surface)' }}>
+            <div className={wrap}>
+              <h2 className="text-xl lg:text-2xl font-semibold mb-6" style={{ color: 'var(--ink-2)' }}>Anotar un gasto es decir una frase.</h2>
+              <FraseGasto />
+              <p className="mt-4 text-lg leading-relaxed max-w-[60ch]" style={{ color: 'var(--ink-2)' }}>
+                Eso es todo lo que registras. La app calcula en qué estado de cuenta cae. Si ya llevas una planilla, la importas en CSV.
+              </p>
+            </div>
+          </section>
+
+          <section id="sueldo" className="lp-on-color py-20 lg:py-28" style={{ background: '#0E2A52', color: '#FFFFFF' }}>
+            <div className={wrap}>
+              <h2 className={`${H2} text-center mx-auto max-w-[18ch]`} style={{ ...h2Size, color: '#FFFFFF' }}>Mira cuánto sueldo queda en el bolsillo.</h2>
+              <p className="mt-5 mb-12 text-lg leading-relaxed text-center mx-auto max-w-[56ch]" style={{ color: '#C9D8F0' }}>
+                Si te pagan a fin de mes, con ese sueldo vives el siguiente. La app lo cuenta así, y también lo que ya está comprometido en cuotas y cobros fijos.
+              </p>
+              <SueldoBolsillo month={MONTHS[Number(lastPay.slice(5, 7)) - 1]} daysToPay={nextPay ? daysBetween(today, nextPay) : null} />
+            </div>
+          </section>
+
+          <section id="fijos" className={`${wrap} py-20 lg:py-32 grid lg:grid-cols-[1fr_1.5fr] gap-x-16 gap-y-10 items-start`}>
+            <div className="lg:sticky lg:top-28">
+              <h2 className={H2} style={{ ...h2Size, color: 'var(--ink)' }}>Lo fijo se anota solo.</h2>
+              <p className="mt-5 text-lg leading-relaxed max-w-[42ch]" style={{ color: 'var(--ink-2)' }}>
+                Suscripciones, cuotas y cuentas entran el día que corresponde. Si una sube de precio, te avisa. Si algo se repite y no lo marcaste, te lo sugiere.
+              </p>
+              <p className="mt-4 text-lg" style={{ color: 'var(--ink-2)' }}>Toca un día pintado.</p>
+            </div>
+            <MesDeFijos />
+          </section>
+
+          <section id="deben" className="py-20 lg:py-28" style={{ background: 'var(--surface-2)' }}>
+            <div className={wrap}>
+              <h2 className={`${H2} max-w-[24ch]`} style={{ ...h2Size, color: 'var(--ink)' }}>
+                <span className="block">Pagaste {formatCLP(96000)}.</span> Tu gasto es {formatCLP(24000)}.
+              </h2>
+              <p className="mt-5 mb-10 text-lg leading-relaxed max-w-[58ch]" style={{ color: 'var(--ink-2)' }}>
+                En tus gastos queda solo tu parte. El estado de cuenta sigue mostrando el total que cobra el banco, y sabes quién te debe y desde cuándo.
+              </p>
+              <CuentaDividida />
+            </div>
+          </section>
+
+          <section aria-labelledby="modulos" className={`${wrap} py-20 lg:py-28`}>
+            <h2 id="modulos" className={`${H2} max-w-[18ch]`} style={{ ...h2Size, color: 'var(--ink)' }}>Lo demás aparece solo si lo usas.</h2>
+            <dl className="mt-10 space-y-8 lg:space-y-6">
+              {([
+                ['Viajes compartidos', 'Cada persona ve su parte. Si reparten según el sueldo, solo se comparte el porcentaje.'],
+                ['Ahorro e inversiones', 'Depósitos, cuentas de ahorro y acciones en dólares, junto a tu patrimonio.'],
+                ['Una propiedad en arriendo', 'El arriendo, las cuentas del mes y sus comprobantes, aparte de tus gastos.'],
+              ] as const).map(([t, d]) => (
+                <div key={t} className="grid lg:grid-cols-[1fr_1.2fr] gap-x-12 gap-y-1 lg:items-baseline">
+                  <dt className="text-2xl lg:text-3xl font-semibold" style={{ fontFamily: 'var(--font-fredoka), sans-serif', color: 'var(--primary-text)' }}>{t}</dt>
+                  <dd className="text-lg leading-relaxed max-w-[52ch]" style={{ color: 'var(--ink-2)' }}>{d}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         </div>
 
-        {/* ── Confianza: lo verificable, sin testimonios inventados ── */}
-        <section className="mx-auto max-w-6xl px-4 sm:px-6 pb-20">
-          <div className="card p-6 lg:p-10">
-            <h2 className="text-2xl lg:text-3xl font-semibold" style={{ color: 'var(--ink)' }}>Tus datos son tuyos.</h2>
-            <ul className="mt-8 grid sm:grid-cols-3 gap-x-10 gap-y-8">
-              {[
-                [Landmark, 'No se conecta a tu banco', 'Registras tú, o importas un CSV. No pedimos claves bancarias.'],
-                [ShieldCheck, 'Cada cuenta va por separado', 'La base de datos separa a cada persona: nadie más con cuenta puede ver tus gastos.'],
-                [Download, 'Te lo llevas cuando quieras', 'Exporta todos tus gastos en CSV en cualquier momento.'],
-              ].map(([Icon, t, d]) => {
-                const I = Icon as typeof Landmark
-                return (
-                  <li key={t as string} className="flex gap-3.5">
-                    <I className="w-6 h-6 mt-0.5 shrink-0" style={{ color: 'var(--primary-text)' }} aria-hidden />
-                    <span>
-                      <span className="block text-lg font-semibold leading-snug" style={{ color: 'var(--ink)' }}>{t as string}</span>
-                      <span className="block text-base mt-1.5 leading-relaxed" style={{ color: 'var(--ink-2)' }}>{d as string}</span>
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
-            <p className="mt-8 text-base leading-relaxed max-w-[70ch]" style={{ color: 'var(--ink-2)' }}>
-              Tampoco vendemos tus datos, ni movemos tu plata, ni damos asesoría: es una herramienta de seguimiento.{' '}
-              <Link href="/seguridad" className="font-semibold underline underline-offset-4" style={{ color: 'var(--primary-text)' }}>Ver cómo cuidamos tus datos</Link>
-            </p>
+        {/* Quien llega por un arriendo: no es usuario de la app y no busca una. */}
+        <section id="arriendo" className="scroll-mt-[72px] py-20 lg:py-28" style={{ background: '#FFC23C', color: '#0E2A52' }}>
+          <div className={`${wrap} grid lg:grid-cols-[1.25fr_1fr] gap-x-16 gap-y-12 items-center`}>
+            <div>
+              <h2 className={H2} style={{ ...h2Size, color: '#0E2A52' }}>¿Te llegó un enlace por tu arriendo?</h2>
+              <p className="mt-6 text-xl leading-relaxed max-w-[46ch] font-medium">No necesitas cuenta ni instalar nada. Tu enlace abre una página donde ves qué falta este mes y subes tus comprobantes.</p>
+              <ul className="mt-6 space-y-3 text-lg leading-relaxed max-w-[52ch] list-disc pl-5">
+                <li>No te pide claves ni datos de tu tarjeta, y no se paga por ahí.</li>
+                <li>Lo que subes lo ve quien te arrienda, no las demás personas que usan la app.</li>
+                <li>¿Perdiste el enlace? Búscalo en tu correo o pídeselo a quien te arrienda.</li>
+              </ul>
+              <Link href="/seguridad#arriendo" className="mt-5 text-lg font-bold underline underline-offset-4 inline-flex items-center min-h-[44px]">Qué se guarda y quién lo ve</Link>
+            </div>
+            <ArriendoMuestra month={MONTHS[month - 1]} />
           </div>
         </section>
 
-        {/* ── Preguntas: las objeciones de siempre, con respuestas que no maquillan ── */}
-        <section className="mx-auto max-w-3xl px-4 sm:px-6 pb-20 lg:pb-28">
-          <h2 className="text-3xl lg:text-4xl font-semibold leading-tight text-balance" style={{ color: 'var(--ink)' }}>
-            Lo que quizás te estás preguntando.
+        <section className={`${wrap} py-20 lg:py-32`}>
+          <h2 className="font-semibold leading-[1.02] text-balance max-w-[14ch]" style={{ fontSize: 'clamp(2.6rem, 8vw, 6rem)', letterSpacing: '-0.03em', color: 'var(--ink)' }}>
+            Nunca te pedimos la clave del banco.
           </h2>
-          <div className="mt-8 space-y-3">
+          <div className="mt-8 lg:ml-auto max-w-[56ch] space-y-4 text-lg leading-relaxed" style={{ color: 'var(--ink-2)' }}>
+            <p>La app no se conecta a tu banco. Ninguna otra persona con cuenta puede ver tus gastos, y te los llevas en CSV cuando quieras.</p>
+            <p>Tampoco vendemos tus datos, ni movemos tu plata, ni damos asesoría.</p>
+            <Link href="/seguridad" className="font-bold underline underline-offset-4 inline-flex items-center min-h-[44px]" style={{ color: 'var(--primary-text)' }}>Cómo cuidamos tus datos</Link>
+          </div>
+        </section>
+
+        <section className={`${wrap} pb-20 lg:pb-32 grid lg:grid-cols-[1fr_1.8fr] gap-x-16 gap-y-8`}>
+          <h2 className={H2} style={{ ...h2Size, color: 'var(--ink)' }}>Antes de que preguntes</h2>
+          <div className="space-y-2">
             {[
               ['¿Tengo que anotar todos mis gastos a mano?',
                 'Sí: un gasto es el monto, la categoría y con qué pagaste. A cambio, lo fijo se registra solo el día que corresponde, y si ya llevas una planilla la importas en CSV.'],
@@ -306,7 +181,7 @@ export default function LandingPage() {
                 'Por invitación. Puedes probar la demo sin cuenta y, si quieres usarla, deja tu correo en el formulario de abajo. Si arriendas, no necesitas cuenta: entras con tu enlace.'],
             ].map(([q, a]) => (
               <details key={q} className="lp-faq group rounded-2xl" style={{ background: 'var(--surface)' }}>
-                <summary className="flex items-center justify-between gap-4 min-h-[56px] px-5 py-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-base font-semibold rounded-2xl"
+                <summary className="flex items-center justify-between gap-4 min-h-[56px] px-5 py-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-lg font-semibold rounded-2xl"
                   style={{ color: 'var(--ink)' }}>
                   {q}
                   <ChevronDown className="w-5 h-5 shrink-0 transition-transform duration-200 group-open:rotate-180" style={{ color: 'var(--ink-3)' }} aria-hidden />
@@ -317,18 +192,18 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* ── Pedir acceso ── */}
-        <section id="lista" className="hero-gradient scroll-mt-16">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 py-16 lg:py-24 grid lg:grid-cols-2 gap-8 items-center">
-            <div>
-              <h2 className="text-3xl lg:text-4xl font-semibold leading-tight text-balance" style={{ color: '#FFFFFF' }}>
-                Pide acceso.
-              </h2>
-              <p className="mt-4 text-lg leading-relaxed max-w-[48ch]" style={{ color: 'rgba(255,255,255,0.92)' }}>
-                Es un proyecto personal que se comparte por invitación. Deja tu correo y te escribimos si hay un lugar para ti.
-              </p>
-            </div>
+        <section id="lista" className="hero-gradient lp-on-color scroll-mt-[72px] overflow-hidden" style={{ color: '#FFFFFF' }}>
+          <div className={`${wrap} pt-20 lg:pt-28 flex flex-col items-center text-center`}>
+            <h2 className={H2} style={{ fontSize: 'clamp(2.6rem, 6vw, 5rem)', letterSpacing: '-0.025em', color: '#FFFFFF' }}>Pide acceso.</h2>
+            <p className="mt-5 mb-8 text-lg leading-relaxed max-w-[48ch]">
+              Es un proyecto personal que se comparte por invitación. Deja tu correo y te escribimos si hay un lugar para ti.
+            </p>
             <WaitlistForm />
+            {/* El logo cierra la página, recortado por el borde. */}
+            <div className="mt-14 w-full max-w-[520px]" aria-hidden>
+              <svg viewBox="0 0 100 100" className="mx-auto block w-14"><path d="M50 0 61 39 100 50 61 61 50 100 39 61 0 50 39 39Z" fill="#FFC23C" /></svg>
+              <div className="mt-6 h-[90px] lg:h-[130px] overflow-hidden"><div className="w-full" style={{ aspectRatio: '2 / 1', background: '#FFFFFF', borderRadius: '0 0 9999px 9999px' }} /></div>
+            </div>
           </div>
         </section>
       </main>

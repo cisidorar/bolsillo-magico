@@ -12,13 +12,13 @@ import Link from 'next/link'
 // del borde izquierdo y centrado a 36 px de la parte de arriba. El menú lateral
 // de la app y de la demo (aside, px-3 + enlace px-2, pt-[18px]) y este
 // encabezado (px-5, alto 72 px) coinciden en esas coordenadas.
-export function Wordmark() {
+export function Wordmark({ onBrand = false }: { onBrand?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2.5">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/bolsillo-magico-icono.svg" alt="" width={36} height={36} className="rounded-xl flex-shrink-0" />
-      <span className="text-lg leading-none" style={{ fontFamily: 'var(--font-fredoka), sans-serif', color: 'var(--ink)' }}>
-        <span style={{ fontWeight: 500 }}>Bolsillo </span><span style={{ fontWeight: 600, color: 'var(--primary-text)' }}>Mágico</span>
+      <img src={onBrand ? '/bolsillo-magico-icono-invertido.svg' : '/bolsillo-magico-icono.svg'} alt="" width={36} height={36} className="rounded-xl flex-shrink-0" />
+      <span className="text-lg leading-none" style={{ fontFamily: 'var(--font-fredoka), sans-serif', color: onBrand ? '#FFFFFF' : 'var(--ink)' }}>
+        <span style={{ fontWeight: 500 }}>Bolsillo </span><span style={{ fontWeight: 600, color: onBrand ? '#FFFFFF' : 'var(--primary-text)' }}>Mágico</span>
       </span>
     </span>
   )
@@ -28,18 +28,18 @@ const textLink = 'hidden sm:inline-flex items-center min-h-[44px] px-3 text-sm f
 
 export function SiteHeader({ home = false, current }: { home?: boolean; current?: 'login' | 'seguridad' }) {
   const base = home ? '' : '/?landing=1'
-  const tone = (on: boolean) => ({ color: on ? 'var(--primary-text)' : 'var(--ink-2)' })
+  const tone = (on: boolean) => ({ color: home ? '#FFFFFF' : on ? 'var(--primary-text)' : 'var(--ink-2)' })
   return (
-    <header className="sticky top-0 z-40" style={{ background: 'color-mix(in srgb, var(--bg) 88%, transparent)', backdropFilter: 'blur(14px)' }}>
+    <header className={`sticky top-0 z-40 ${home ? 'hero-gradient lp-on-color' : ''}`} style={home ? undefined : { background: 'color-mix(in srgb, var(--bg) 88%, transparent)', backdropFilter: 'blur(14px)' }}>
       <nav className="px-5 h-[72px] flex items-center justify-between gap-4" aria-label="Principal">
-        <Link href="/?landing=1" aria-label="Bolsillo Mágico, página principal" className="min-h-[44px] inline-flex items-center"><Wordmark /></Link>
+        <Link href="/?landing=1" aria-label="Bolsillo Mágico, página principal" className="min-h-[44px] inline-flex items-center"><Wordmark onBrand={home} /></Link>
         <div className="flex items-center gap-1 sm:gap-2">
           <a href={`${base}#pilares`} className={textLink} style={tone(false)}>Qué hace</a>
           <Link href="/seguridad" className={textLink} style={tone(current === 'seguridad')} aria-current={current === 'seguridad' ? 'page' : undefined}>Seguridad</Link>
           {/* En teléfono solo cabe un enlace: entrar, que es lo que busca quien vuelve. */}
           <Link href="/login" className={current === 'login' ? textLink : textLink.replace('hidden sm:', '')} style={tone(current === 'login')} aria-current={current === 'login' ? 'page' : undefined}>Iniciar sesión</Link>
           <a href={`${base}#lista`} className={textLink} style={tone(false)}>Pedir acceso</a>
-          <Link href="/demo" className={`cta-primary ${current === 'login' ? 'inline-flex' : 'hidden sm:inline-flex'} items-center min-h-[44px] px-4 rounded-xl text-sm font-bold transition-transform active:scale-[.98]`}>
+          <Link href="/demo" style={home ? { background: '#FFFFFF', color: '#0E2A52' } : undefined} className={`${home ? '' : 'cta-primary'} ${current === 'login' ? 'inline-flex' : 'hidden sm:inline-flex'} items-center min-h-[44px] px-4 rounded-xl text-sm font-bold transition-transform active:scale-[.98]`}>
             Probar la demo
           </Link>
         </div>
