@@ -126,7 +126,7 @@ export class PocketEngine {
     if (press && this.dep + this.acc > 0) this.splash(b.left - this.canvas.getBoundingClientRect().left + at * b.width, 9)
   }
 
-  private surface() { return this.top + this.R * (1 - Math.min(0.965, pocketLevel(this.dep + this.acc))) }
+  private surface() { return this.top + this.R * (1 - pocketLevel(this.dep + this.acc)) }
 
   private splash(x: number, n: number) {
     const y = this.surface()
@@ -193,10 +193,10 @@ export class PocketEngine {
 
   private wave(level: number, amp: number) {
     const { ctx, cx, R, top } = this
-    const base = top + R * (1 - Math.min(0.965, level))
+    const base = top + R * (1 - level)
     ctx.beginPath()
     for (let i = 0; i < COLS; i++) {
-      const calm = this.still ? 0 : Math.sin(this.time * 1.7 + i * 0.22) * 1.7 + Math.sin(this.time * 1.1 - i * 0.13) * 1.3
+      const calm = this.still ? 0 : Math.sin(this.time * 1.7 + i * 0.22) * 0.8 + Math.sin(this.time * 1.1 - i * 0.13) * 0.6
       const y = base - (this.h[i] + calm) * amp
       const x = cx - R + (i / (COLS - 1)) * 2 * R
       if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y)
@@ -222,6 +222,16 @@ export class PocketEngine {
     ctx.save()
     ctx.beginPath(); ctx.arc(cx, top, R, 0, Math.PI); ctx.closePath(); ctx.clip()
     const all = this.dep + this.acc
+    // Líneas guía a la altura exacta de cada cuarto, encima del líquido
+    const guides = () => {
+      if (this.compact) return
+      ctx.setLineDash([2, 7]); ctx.lineWidth = 1; ctx.strokeStyle = this.ink; ctx.globalAlpha = 0.35
+      for (const q of [25, 50, 75]) {
+        const y = top + R * (1 - q / 100)
+        ctx.beginPath(); ctx.moveTo(cx - R, y); ctx.lineTo(cx + R, y); ctx.stroke()
+      }
+      ctx.setLineDash([]); ctx.globalAlpha = 1
+    }
     if (all > 0.0005) {
       this.wave(pocketLevel(all), 1); this.closeWave()
       ctx.globalAlpha = 0.45; ctx.fillStyle = s.color; ctx.fill(); ctx.globalAlpha = 1
@@ -232,12 +242,13 @@ export class PocketEngine {
       this.wave(pocketLevel(all), 1)
       ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; ctx.stroke()
     }
+    guides()
     for (const c of this.coins) if (c.wet) this.coin(c, Math.max(0, 1 - c.wet / 0.8))
     ctx.fillStyle = 'rgba(255,255,255,.4)'
     for (const b of this.bubbles) { ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill() }
 
     if (s.ghost !== null) {
-      const y = top + R * (1 - Math.min(0.965, pocketLevel(s.ghost)))
+      const y = top + R * (1 - pocketLevel(s.ghost))
       ctx.fillStyle = s.color; ctx.globalAlpha = this.still ? 0.22 : 0.2 + Math.sin(this.time * 4) * 0.07
       ctx.fillRect(cx - R, y, 2 * R, Math.max(0, this.surface() - y)); ctx.globalAlpha = 1
       ctx.setLineDash([6, 6]); ctx.lineDashOffset = this.still ? 0 : -this.time * 22

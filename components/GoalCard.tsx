@@ -15,7 +15,7 @@ import type { SavingsGoalRow } from '@/components/SavingsGoalsManager'
 
 // ── Una meta, para verla crecer (ene 2027) ──────────────────────────────────
 // Cas: "que cada DAP se asocie a una meta… que sea satisfactorio verlo crecer".
-// La meta es el bolsillo del logo: se llena por área con depósitos (tono pleno)
+// La meta es el bolsillo del logo: se llena por altura con depósitos (tono pleno)
 // y cuentas (tono suave), caen monedas al aportar, el monto que se escribe se ve
 // antes de guardarlo y cada mes (franja discreta) se toca para ver cómo estaba. Los números son
 // siempre los reales: lo que se mueve es el dibujo.

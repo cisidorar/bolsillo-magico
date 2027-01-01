@@ -224,7 +224,7 @@ Una lista de movimientos en el tiempo es un solo libro agrupado por mes, con fil
 
 ### Metas: el bolsillo que se llena
 En Ahorro, y en chico en Inicio (`MiniGoal`, sin marcas de cuartos), cada meta es el bolsillo del logo (`components/ahorro/`, canvas sin librerías). Es el único lugar de la app con movimiento continuo, porque su trabajo es motivar.
-- Se llena por área (`pocketLevel`): abajo depósitos en color pleno, encima cuentas en tono suave. Las burbujas solo aparecen si los depósitos ganaron interés desde ayer.
+- Se llena por altura (`pocketLevel`): el 25% queda a un cuarto exacto del alto, con líneas guía en 25, 50 y 75. Abajo van los depósitos en color pleno, encima cuentas en tono suave. Las burbujas solo aparecen si los depósitos ganaron interés desde ayer.
 - Lo que se mueve es el dibujo, nunca la verdad: los montos muestran el valor real desde la carga y solo ruedan cuando cambian.
 - Las monedas caen cuando el total sube; las estrellas salen solo al cruzar 25, 50, 75 o 100%. El dorado acá es la estrella y las monedas de la marca, no un aviso.
 - El monto que se escribe se ve antes de guardar (línea punteada), y cada mes se toca para ver cómo estaba.
@@ -246,7 +246,7 @@ The project's most distinctive, load-bearing component convention: coral banner 
 
 La portada (`app/(marketing)/page.tsx`) habla con el logo, no con tarjetas de la app: **bolsillo** (medio círculo, `border-radius: 0 0 9999px 9999px` en proporción 2:1), azul, blanco, azul marino y estrella dorada.
 
-- **El bolsillo guarda algo.** Solo se dibuja cuando contiene un dato (compras del próximo pago, sueldo que queda) o como cierre de página. Si muestra una parte, se rellena por área, no por alto.
+- **El bolsillo guarda algo.** Solo se dibuja cuando contiene un dato (compras del próximo pago, sueldo que queda) o como cierre de página. Si muestra una parte, se rellena por altura: el 25% es un cuarto del alto.
 - **Cada sección tiene su propia forma:** boletas, tira de días, frase, bolsillo, calendario, cuenta cortada en cuatro. Se toca con un toque, nunca arrastrando: sin controles deslizantes; lo que avanza (el día, el sueldo) lo mueve el scroll. Nunca texto a un lado y tarjeta al otro repetido.
 - **Color por bloque completo.** Azul abre y cierra, azul marino para el sueldo, dorado para quien llega por un arriendo. Acá el dorado es marca, no aviso; dentro de la app sigue significando «pronto».
 - **Una acción principal:** «Probar la demo», dorada sobre el azul.

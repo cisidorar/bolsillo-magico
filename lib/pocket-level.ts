@@ -1,18 +1,11 @@
 // ── El bolsillo de una meta (ene 2027) ──────────────────────────────────────
-// El bolsillo es medio círculo y se llena por ÁREA, no por alto: con 50% de la
-// meta, la mitad del dibujo está pintada (DESIGN.md, «El bolsillo guarda algo»).
+// El nivel va por ALTURA: el 25% de la meta queda a un cuarto exacto del alto,
+// donde está su marca (DESIGN.md, «Metas: el bolsillo que se llena»).
 
-/** Alto del nivel (0 = fondo, 1 = borde) para que el área llena sea `fraction`. */
+/** Alto del nivel (0 = fondo, 1 = borde) para una fracción de la meta. */
 export function pocketLevel(fraction: number): number {
   if (!(fraction > 0)) return 0
-  if (fraction >= 1) return 1
-  let lo = 0, hi = 1
-  for (let i = 0; i < 24; i++) {
-    const t = (lo + hi) / 2, d = 1 - t
-    const filled = (Math.acos(d) - d * Math.sqrt(1 - d * d)) / (Math.PI / 2)
-    if (filled < fraction) lo = t; else hi = t
-  }
-  return (lo + hi) / 2
+  return Math.min(1, fraction)
 }
 
 /** Cuántas monedas caen por un aporte: más plata, más monedas, sin pasarse. */

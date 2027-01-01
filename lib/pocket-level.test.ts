@@ -8,8 +8,8 @@ describe('pocketLevel', () => {
     expect(pocketLevel(NaN)).toBe(0)
     expect(pocketLevel(1.4)).toBe(1)
   })
-  it('se llena por área: al 50% el nivel va sobre la mitad del alto', () => {
-    expect(pocketLevel(0.5)).toBeCloseTo(0.596, 2)
+  it('va por altura: cada cuarto queda a un cuarto exacto del alto', () => {
+    for (const f of [0.25, 0.5, 0.75, 1]) expect(pocketLevel(f)).toBe(f)
   })
   it('siempre sube', () => {
     let prev = 0
