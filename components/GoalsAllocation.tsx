@@ -6,9 +6,9 @@ import type { GoalAllocation } from '@/lib/goal-allocation'
 import type { GoalCardRow } from '@/components/SavingsGoalsCard'
 
 // ── Para qué es tu ahorro (ene 2027) ────────────────────────────────────────
-// Reparte el ahorro en pesos entre las metas y lo que no tiene destino. Vive en
-// /inversiones?view=ahorro (resumen) y en Patrimonio (`detailed`: una fila por
-// meta con su avance, porque ahí no están las tarjetas de metas debajo).
+// Muestra solo la plata que ya está en una meta (DAP y cuentas de ahorro). Vive
+// en /inversiones?view=ahorro (resumen) y en Patrimonio (`detailed`: una fila
+// por meta con su avance, porque ahí no están las tarjetas de metas debajo).
 
 interface Props {
   allocation: GoalAllocation
@@ -21,20 +21,14 @@ interface Props {
 export default function GoalsAllocation({ allocation: a, goals, detailed = false, manageHref }: Props) {
   if (goals.length === 0) return null
   const over = a.unassigned < 0
-  const base = Math.max(a.own, a.assigned, 1)
-
-  const stats = [
-    { label: 'Ahorro tuyo', value: a.own, color: 'var(--ink)' },
-    { label: 'En metas', value: a.assigned, color: 'var(--ink)' },
-    { label: over ? 'Te falta' : 'Sin asignar', value: Math.abs(a.unassigned), color: over ? 'var(--gold-ink)' : 'var(--ink)' },
-  ]
+  const base = Math.max(a.assigned, 1)
 
   return (
     <section className="card p-4 lg:p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-sm font-bold" style={{ fontFamily: 'inherit', color: 'var(--ink)' }}>Para qué es tu ahorro</h2>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--ink-2)' }}>Cuentas y depósitos en pesos, repartidos en tus metas</p>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--ink-2)' }}>Tus DAP y cuentas de ahorro, repartidos en tus metas</p>
         </div>
         {manageHref && (
           <Link href={manageHref} className="inline-flex items-center justify-end min-h-[44px] min-w-[44px] -my-3 text-sm font-semibold hover:opacity-75 transition-opacity flex-shrink-0"
@@ -42,16 +36,9 @@ export default function GoalsAllocation({ allocation: a, goals, detailed = false
         )}
       </div>
 
-      <dl className="grid grid-cols-3 gap-3 lg:flex lg:gap-10 mt-4">
-        {stats.map(s => (
-          <div key={s.label}>
-            <dt className="text-xs" style={{ color: 'var(--ink-2)' }}>{s.label}</dt>
-            <dd className="text-sm lg:text-lg font-extrabold tabular-nums whitespace-nowrap" style={{ color: s.color }}>{formatCLP(s.value)}</dd>
-          </div>
-        ))}
-      </dl>
+      <p className="text-lg font-extrabold tabular-nums mt-4" style={{ color: 'var(--ink)' }}>{formatCLP(a.assigned)}</p>
 
-      <div className="flex gap-0.5 h-3 rounded-full overflow-hidden mt-4" aria-hidden="true" style={{ background: 'var(--surface-2)' }}>
+      <div className="flex gap-0.5 h-3 rounded-full overflow-hidden mt-2" aria-hidden="true" style={{ background: 'var(--surface-2)' }}>
         {goals.filter(g => g.current_amount > 0).map(g => (
           <div key={g.id} style={{ width: `${(g.current_amount / base) * 100}%`, background: g.color }} />
         ))}
