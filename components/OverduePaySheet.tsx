@@ -103,7 +103,7 @@ export default function OverduePaySheet({ atrasado: r, userId, dateStr, firstIte
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold truncate" style={{ color: 'var(--ink)' }}>{r.name}</p>
           <p className="text-[11px] font-semibold" style={{ color: 'var(--coral-ink)' }}>
-            Atrasado · hace {r.daysLate} día{r.daysLate !== 1 ? 's' : ''}
+            {r.daysLate === 0 ? 'Vence hoy' : `Atrasado · hace ${r.daysLate} día${r.daysLate !== 1 ? 's' : ''}`}
           </p>
         </div>
         <p className="text-sm font-bold tabular-nums flex-shrink-0" style={{ color: 'var(--coral-ink)' }}>
@@ -150,7 +150,7 @@ export default function OverduePaySheet({ atrasado: r, userId, dateStr, firstIte
                 <div>
                   <p className="text-base font-bold" style={{ color: 'var(--ink)' }}>{r.name}</p>
                   <p className="text-[11px] font-semibold" style={{ color: 'var(--coral-ink)' }}>
-                    Atrasado hace {r.daysLate} día{r.daysLate !== 1 ? 's' : ''}
+                    {r.daysLate === 0 ? 'Vence hoy' : `Atrasado hace ${r.daysLate} día${r.daysLate !== 1 ? 's' : ''}`}
                   </p>
                 </div>
               </div>

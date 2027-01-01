@@ -64,7 +64,7 @@ export default function MiniGoal({ goal: g, today }: { goal: GoalCardRow; today:
         <GoalContribute goalId={g.id} name={g.name}>
           <p className="text-xs tabular-nums" style={{ color: 'var(--ink-3)' }}>
             Faltan {formatCLP(remaining)}
-            {perMonth !== null && !overdue && <> · {formatCLP(perMonth)} al mes</>}
+            {perMonth !== null && !overdue && <span className="block">{formatCLP(perMonth)} al mes</span>}
           </p>
         </GoalContribute>
       )}

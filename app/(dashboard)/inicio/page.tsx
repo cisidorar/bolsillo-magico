@@ -12,6 +12,8 @@ import {
 import ExpenseSheet from '@/components/ExpenseSheet'
 import FlipNumber from '@/components/FlipNumber'
 import EmptyStateCTA from '@/components/EmptyStateCTA'
+import MonthStart from '@/components/MonthStart'
+import MonthRecap, { type RecapCategory } from '@/components/MonthRecap'
 import GettingStartedCard from '@/components/GettingStartedCard'
 import AddExpenseInline from '@/components/AddExpenseInline'
 import OverduePaySheet from '@/components/OverduePaySheet'
@@ -171,7 +173,7 @@ export default async function DashboardPage() {
       .lte('date', now.toISOString().split('T')[0]),
     supabase
       .from('expenses')
-      .select('amount, date')
+      .select('amount, date, category:categories(name, color, bg_color, icon)')
       .eq('user_id', user!.id)
       .gte('date', prevStart)
       .lt('date',  prevEndEx)
@@ -636,6 +638,30 @@ export default async function DashboardPage() {
   const projOverBudget = budgetAmount && projection !== null && projection > budgetAmount ? projection - budgetAmount : null
 
   const monthLabelForBar = `${monthName(month)} ${year}`
+
+  // Mes sin gastos: el héroe mira hacia adelante y las listas vacías dan paso
+  // al cierre del mes anterior.
+  const emptyMonth = total === 0 && !stmt
+  const monthStart = emptyMonth ? (
+    <MonthStart month={monthName(month).toLowerCase()} budget={budgetAmount} fixed={[...pendingItems, ...upcomingItems]}
+      today={todayDate} days={daysInMonth}
+      payday={daysToPayday !== null && todayDate + daysToPayday <= daysInMonth ? todayDate + daysToPayday : null}
+      categories={(categories ?? []) as Category[]} paymentMethods={(paymentMethods ?? []) as PaymentMethod[]} />
+  ) : null
+
+  const prevRows = (prevMonthExpenses ?? []) as unknown as { amount: number; category: Omit<RecapCategory, 'total'> | null }[]
+  const prevAll = prevRows.reduce((s, e) => s + e.amount, 0)
+  const prevByCat = prevRows.reduce<Record<string, RecapCategory>>((acc, e) => {
+    if (!e.category) return acc
+    acc[e.category.name] ??= { ...e.category, total: 0 }
+    acc[e.category.name].total += e.amount
+    return acc
+  }, {})
+  const recap = emptyMonth && prevAll > 0 ? (
+    <MonthRecap month={monthName(prevM).toLowerCase()} total={prevAll}
+      budget={allBudgets.find(b => b.month === prevM && b.year === (month === 1 ? year - 1 : year))?.amount ?? null}
+      categories={Object.values(prevByCat).sort((a, b) => b.total - a.total).slice(0, 5)} />
+  ) : null
   const usedPct    = Math.min(100, progressPct)
   const pendingPct = budgetAmount
     ? Math.max(0, Math.min(100 - usedPct, Math.round((pendingChargesAmount / budgetAmount) * 100)))
@@ -802,7 +828,7 @@ export default async function DashboardPage() {
 
           {/* Hero card */}
           <div className="hero-gradient rounded-3xl px-8 py-7 text-white flex flex-col justify-between" style={{ minHeight: '190px' }}>
-            {total === 0 ? (
+            {monthStart ?? (total === 0 ? (
               /* ── Empty state hero ── */
               <div className="flex flex-col gap-5">
                 <div className="flex items-start justify-between gap-6">
@@ -930,13 +956,14 @@ export default async function DashboardPage() {
                   </div>
                 </div>
               </>
-            )}
+            ))}
           </div>
         </div>
 
         {/* ── Grid 3 columnas desktop ── */}
         <div className="hidden lg:grid gap-5 items-start" style={{ gridTemplateColumns: '1fr 1fr 310px' }}>
 
+          {recap ? <div style={{ gridColumn: '1 / span 2' }}>{recap}</div> : <>
           {/* Col 1 — Últimos gastos */}
           <div>
             <div className="flex items-center justify-between mb-2.5">
@@ -1010,6 +1037,8 @@ export default async function DashboardPage() {
             </div>
           )}
 
+          </>}
+
           {/* Col 3 — Próximos pagos + Resumen rápido (siempre en col 3) */}
           <div className="space-y-4" style={{ gridColumn: '3' }}>
 
@@ -1019,7 +1048,7 @@ export default async function DashboardPage() {
                 <div className="flex items-center gap-2 px-4 py-3">
                   <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'var(--coral-ink)' }} />
                   <h2 className="text-sm font-bold" style={{ color: 'var(--coral-ink)' }}>
-                    {atrasados.length === 1 ? 'Pago atrasado' : `${atrasados.length} pagos atrasados`}
+                    {atrasados.every(r => r.daysLate === 0) ? 'Por pagar hoy' : atrasados.length === 1 ? 'Pago atrasado' : `${atrasados.length} pagos atrasados`}
                   </h2>
                 </div>
                 {atrasados.map((r, i) => (
@@ -1155,7 +1184,7 @@ export default async function DashboardPage() {
             </div>
 
             {/* Monto + Te quedan */}
-            {total === 0 ? (
+            {monthStart ?? (total === 0 ? (
               /* ── Empty state mobile ── */
               <>
                 <div className="flex items-start justify-between gap-3 mb-4">
@@ -1278,7 +1307,7 @@ export default async function DashboardPage() {
                   </p>
                 )}
               </>
-            )}
+            ))}
           </div>
 
           {/* Pagos atrasados mobile — justo después del hero: es la única
@@ -1305,6 +1334,8 @@ export default async function DashboardPage() {
               </div>
             </div>
           )}
+
+          {recap}
 
           {startCard}
           {tripsOn && tripsToSettle.length > 0 && <TripSettleChips trips={tripsToSettle} />}
