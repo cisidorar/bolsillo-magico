@@ -1,13 +1,12 @@
 import { createClient, getServerSession, getUserAccess } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { formatCLP, getNowChile, nextPaydayDate, daysBetween } from '@/lib/utils'
-import Link from 'next/link'
-import { TrendingUp, TrendingDown, Minus, AlertCircle } from 'lucide-react'
+import { AlertCircle } from 'lucide-react'
 import LoadErrorNotice from '@/components/LoadErrorNotice'
 import RegisterEntry from '@/components/RegisterEntry'
-import PayCycleTimeline from '@/components/PayCycleTimeline'
+import IncomeHero from '@/components/IncomeHero'
+import IncomeYear, { type SalaryBar } from '@/components/IncomeYear'
 import IncomeHistoryRow from '@/components/IncomeHistoryRow'
-import Sparkline from '@/components/Sparkline'
 import type { BreakdownItem, IncomeData } from '@/components/IncomeMonthEditor'
 import type { PayslipData } from '@/components/PayslipDetailSheet'
 
@@ -137,11 +136,30 @@ export default async function IngresosPage() {
   const overdue       = prevMissing && todayDate > 7
   // Lo que queda del sueldo anterior después de lo gastado en el mes en curso.
   const curExpense = expensesFailed ? null : (expenseMap[curKey] ?? 0)
-  const queda = prevInc && curExpense !== null ? prevInc.amount - curExpense : null
 
-  // Solo meses con sueldo registrado: un mes vacío (casi siempre el actual, el
-  // sueldo llega a fin de mes) no es un sueldo de $0 y hundía la línea.
-  const sparkSeries = [...periods].reverse().map(p => incomeMap[keyOf(p)]?.amount ?? 0).filter(v => v > 0)
+  // Cada sueldo paga el mes siguiente: la barra de M compara su monto con los gastos de M+1.
+  const bars: SalaryBar[] = [...periods].reverse().map(p => {
+    const next = p.month === 12 ? { month: 1, year: p.year + 1 } : { month: p.month + 1, year: p.year }
+    const running = keyOf(next) === curKey
+    const exp = expenseMap[keyOf(next)] ?? 0
+    return {
+      key: keyOf(p),
+      label: MONTH_NAMES[p.month - 1].slice(0, 3).toLowerCase(),
+      name: `${MONTH_NAMES[p.month - 1].toLowerCase()} ${p.year}`,
+      salary: incomeMap[keyOf(p)]?.amount ?? null,
+      // Un mes cerrado sin gastos anotados no es un mes en que sobró todo
+      spent: expensesFailed || keyOf(p) === curKey || (!running && exp <= 0) ? null : exp,
+      running,
+    }
+  })
+
+  const shortDate = (d: string) => `${Number(d.slice(8))} de ${MONTH_NAMES[Number(d.slice(5, 7)) - 1].toLowerCase()}`
+  const cycle = lastPay && nextPay ? {
+    lastPay: shortDate(lastPay),
+    nextPay: shortDate(nextPay),
+    days: daysToPay,
+    pct: Math.min(100, Math.max(0, (daysBetween(lastPay, todayStr) / Math.max(1, daysBetween(lastPay, nextPay))) * 100)),
+  } : null
 
   // Tasa de ahorro por mes: el sueldo de M-1 financia los gastos de M (convención de la app).
   // Solo meses cerrados con ingreso y gasto — el mes en curso es parcial y engaña.
@@ -224,148 +242,50 @@ export default async function IngresosPage() {
         </div>
       )}
 
-      {/* ── Cifra principal + 3 apoyos ─────────────────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
+      <IncomeHero
+        salaryMonth={MONTH_NAMES[prevM - 1].toLowerCase()}
+        month={MONTH_NAMES[curMonth - 1].toLowerCase()}
+        salary={prevInc?.amount ?? null}
+        spent={curExpense}
+        daysLeft={lastDay - todayDate + 1}
+        cycle={cycle}
+        hasPayday={!!nextPay}
+      />
 
-        {/* Lo que queda del sueldo — el hero. El sueldo del mes anterior financia
-            los gastos de este: lo que importa es cuánto queda, no cuánto entró. */}
-        <div className="card p-5 lg:p-6 col-span-2 lg:col-span-2 flex flex-col justify-between gap-4">
-          <div>
-            <p className="text-xs font-bold mb-1" style={{ color: 'var(--ink-3)' }}>
-              Lo que queda de tu sueldo de {MONTH_NAMES[prevM - 1].toLowerCase()}
-            </p>
-            <p
-              className="text-3xl lg:text-4xl font-extrabold tabular-nums leading-tight break-words"
-              style={{ fontFamily: 'Fredoka, sans-serif', color: 'var(--ink)' }}
-            >
-              {queda === null ? '—' : queda >= 0 ? formatCLP(queda) : `−${formatCLP(-queda)}`}
-            </p>
-            {queda !== null && prevInc ? (
-              <>
-                <div className="h-2 rounded-full overflow-hidden mt-3" style={{ background: 'var(--surface-2)' }} role="img"
-                  aria-label={`Gastaste ${formatCLP(curExpense ?? 0)} de ${formatCLP(prevInc.amount)}`}>
-                  <div className="h-full rounded-full" style={{ width: `${Math.min(100, Math.round(((curExpense ?? 0) / prevInc.amount) * 100))}%`, background: 'var(--primary)' }} />
-                </div>
-                <p className="text-xs mt-1.5 tabular-nums" style={{ color: 'var(--ink-3)' }}>
-                  Llevas gastado {formatCLP(curExpense ?? 0)} de {formatCLP(prevInc.amount)}
-                  {queda < 0 && ' · te pasaste'}
-                </p>
-              </>
-            ) : (
-              <p className="text-xs mt-1" style={{ color: 'var(--ink-3)' }}>
-                {expensesFailed && prevInc
-                  ? 'No pudimos cargar tus gastos de este mes.'
-                  : `Registra tu liquidación de ${MONTH_NAMES[prevM - 1].toLowerCase()} para calcularlo.`}
-              </p>
-            )}
-            {nextPay && daysToPay !== null && (
-              <p className="text-xs mt-1" style={{ color: 'var(--ink-3)' }}>
-                {`Próximo sueldo: ${Number(nextPay.slice(8))} de ${MONTH_NAMES[Number(nextPay.slice(5, 7)) - 1].toLowerCase()}${daysToPay === 0 ? ' (hoy)' : daysToPay === 1 ? ' (mañana)' : ` (en ${daysToPay} días)`}`}
-              </p>
-            )}
-            {!nextPay && (
-              <Link href="/ajustes" className="inline-flex items-center min-h-[44px] text-xs font-semibold" style={{ color: 'var(--primary)' }}>
-                Indica tu día de sueldo en Ajustes para ver cuándo llega el próximo
-              </Link>
-            )}
-          </div>
-          <div>
-            <Sparkline values={sparkSeries.slice(-6)} positive={sparkSeries.length > 0} label={`Tendencia de tus últimos ${Math.min(sparkSeries.length, 6)} sueldos`} />
-            <p className="text-[11px] mt-1" style={{ color: 'var(--ink-3)' }}>Tus últimos sueldos</p>
-          </div>
-        </div>
+      <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[3fr_2fr] lg:gap-5 lg:items-start">
+      <section className="card p-4 lg:p-6">
+        <h2 className="text-sm font-bold mb-3" style={{ color: 'var(--ink)' }}>Qué pasó con cada sueldo</h2>
+        <IncomeYear bars={bars} />
 
-        {/* Promedio 6 meses */}
-        <div className="card p-4 lg:p-5 flex flex-col justify-between gap-3 min-w-0">
-          <div>
-            <p className="text-[11px] font-bold mb-1" style={{ color: 'var(--ink-3)' }}>
-              Promedio 6 meses
-            </p>
-            <p
-              className="text-xl lg:text-2xl font-extrabold tabular-nums leading-tight break-words"
-              style={{ fontFamily: 'Fredoka, sans-serif', color: 'var(--ink)' }}
-            >
-              {avg6 ? formatCLP(avg6) : '—'}
-            </p>
-            <p className="text-[11px] mt-0.5" style={{ color: 'var(--ink-3)' }}>de tus últimos {last6.length} sueldos</p>
-          </div>
-        </div>
-
-        {/* Variación vs mes anterior — neutra: un sueldo que baja no es una alerta de hoy */}
-        <div className="card p-4 lg:p-5 min-w-0">
-          <p className="text-[11px] font-bold mb-1" style={{ color: 'var(--ink-3)' }}>
-            Vs sueldo anterior
-          </p>
-          {varPct !== null ? (
-            <>
-              <div className="flex items-center gap-1.5">
-                {varPct > 0
-                  ? <TrendingUp className="w-4 h-4" aria-hidden style={{ color: 'var(--mint-ink)' }} />
-                  : varPct < 0
-                  ? <TrendingDown className="w-4 h-4" aria-hidden style={{ color: 'var(--ink-2)' }} />
-                  : <Minus className="w-4 h-4" aria-hidden style={{ color: 'var(--ink-3)' }} />
-                }
-                <p
-                  className="text-xl lg:text-2xl font-extrabold tabular-nums"
-                  style={{
-                    fontFamily: 'Fredoka, sans-serif',
-                    color: varPct > 0 ? 'var(--mint-ink)' : 'var(--ink)',
-                  }}
-                >
-                  {varPct > 0 ? '+' : varPct < 0 ? '−' : ''}{Math.abs(varPct)}%
-                </p>
-              </div>
-              <p className="text-[11px] tabular-nums mt-1 font-semibold break-words"
-                style={{ color: varAmt! > 0 ? 'var(--mint-ink)' : 'var(--ink-2)' }}>
-                {varAmt! > 0 ? '+' : ''}{formatCLP(varAmt!)}
-              </p>
-            </>
-          ) : (
-            <p className="text-sm font-semibold mt-1" style={{ color: 'var(--ink-3)' }}>Sin datos</p>
-          )}
-        </div>
-
-        {/* Tasa de ahorro */}
-        <div className="card p-4 lg:p-5 col-span-2 lg:col-span-1 flex flex-col justify-between gap-3 min-w-0">
-          <div>
-            <p className="text-[11px] font-bold mb-1" style={{ color: 'var(--ink-3)' }}>
-              Cuánto ahorras
-            </p>
-            <p
-              className="text-xl lg:text-2xl font-extrabold tabular-nums leading-tight"
-              style={{
-                fontFamily: 'Fredoka, sans-serif',
-                color: rateAvg6 === null ? 'var(--ink-3)' : rateAvg6 >= 0 ? 'var(--mint-ink)' : 'var(--ink)',
-              }}
-            >
-              {rateAvg6 !== null ? `${rateAvg6}%` : '—'}
-            </p>
-            <p className="text-[11px] mt-0.5" style={{ color: 'var(--ink-3)' }}>
-              {rateAvg6 !== null
-                ? 'de cada sueldo, promedio de 6 meses'
-                : expensesFailed ? 'no pudimos cargar tus gastos' : 'registra ingresos y gastos'}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {lastPay && (
-        <PayCycleTimeline
-          lastPay={lastPay}
-          nextPay={nextPay}
-          today={todayStr}
-          payslipDone={!!incomeMap[`${lastPay.slice(0, 4)}-${Number(lastPay.slice(5, 7))}`]}
-          paidMonthName={MONTH_NAMES[Number(lastPay.slice(5, 7)) - 1].toLowerCase()}
-          daysToPay={daysToPay}
-        />
-      )}
+        <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
+          {[
+            { t: 'Promedio 6 meses', v: avg6 ? formatCLP(avg6) : '—', s: `de tus últimos ${last6.length} sueldos` },
+            {
+              t: 'Último vs anterior',
+              v: varAmt === null ? '—' : `${varAmt > 0 ? '+' : varAmt < 0 ? '−' : ''}${formatCLP(Math.abs(varAmt))}`,
+              s: varPct === null ? 'faltan dos sueldos seguidos' : `${varPct > 0 ? '+' : varPct < 0 ? '−' : ''}${Math.abs(varPct)}%`,
+            },
+            {
+              t: 'Cuánto ahorras',
+              v: rateAvg6 === null ? '—' : `${rateAvg6}%`,
+              s: rateAvg6 !== null ? 'de cada sueldo, en promedio' : expensesFailed ? 'no cargaron tus gastos' : 'registra ingresos y gastos',
+            },
+          ].map(x => (
+            <div key={x.t} className="rounded-2xl px-3 py-3" style={{ background: 'var(--surface-2)' }}>
+              <dt className="text-[11px] font-bold" style={{ color: 'var(--ink-2)' }}>{x.t}</dt>
+              <dd className="text-lg font-semibold tabular-nums leading-tight mt-1" style={{ fontFamily: 'var(--font-fredoka), sans-serif', color: 'var(--ink)' }}>{x.v}</dd>
+              <dd className="text-[11px]" style={{ color: 'var(--ink-2)' }}>{x.s}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
       {/* ── Historial ─────────────────────────────────────────────────────── */}
-      <div className="card overflow-hidden">
-        <div className="px-4 lg:px-6 pt-4 pb-3">
+      <div className="card overflow-hidden pb-2">
+        <div className="px-4 lg:px-6 pt-4 pb-2">
           <h2 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Historial de ingresos</h2>
           <p className="text-[11px] mt-0.5" style={{ color: 'var(--ink-3)' }}>
-            «Sobró» es lo que quedó del sueldo del mes anterior después de los gastos de ese mes.
+            Toca un mes para ver, editar o borrar. «Sobró» se calcula con el sueldo del mes anterior.
           </p>
         </div>
         <div>
@@ -399,6 +319,7 @@ export default async function IngresosPage() {
           )
         })}
         </div>
+      </div>
       </div>
       </>
       )}

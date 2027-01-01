@@ -744,3 +744,9 @@ div[role="dialog"][aria-modal="true"] > div:first-child { animation: dlgSheet .3
   .mo-bolsillo, .mo-boleta, .mo-estrella { display: none; }
   .mo-sello { animation: none; transform: rotate(-7deg); }
 }
+
+/* Ingresos: las barras de sueldo crecen desde la base al entrar */
+@media (prefers-reduced-motion: no-preference) {
+  .grow-bar { transform-origin: bottom; animation: growBar .55s cubic-bezier(.22,1,.36,1) backwards; }
+  @keyframes growBar { from { transform: scaleY(0); } }
+}

@@ -70,44 +70,25 @@ export default function IncomeHistoryRow({
     <>
       <button
         onClick={() => setDetailOpen(true)}
-        className="w-full text-left group px-4 lg:px-6 py-4 flex items-center gap-3 lg:gap-5 transition-colors hover:bg-[var(--surface-2)] border-t"
-        style={{ borderColor: 'color-mix(in srgb, var(--border) 55%, transparent)' }}
+        className="w-full text-left group px-4 lg:px-6 py-3 flex items-center gap-3 transition-colors hover:bg-[var(--surface-2)]"
       >
-        {/* Mes */}
-        <div className="flex items-center gap-2 w-32 shrink-0">
-          <CalendarDays className="w-3.5 h-3.5 shrink-0" aria-hidden style={{ color: 'var(--ink-3)' }} />
-          <div>
-            <span className="text-sm font-bold" style={{ color: 'var(--ink)' }}>{monthName}</span>
-            <span className="text-[11px] ml-1.5" style={{ color: 'var(--ink-3)' }}>{year}</span>
-            <div className="sm:hidden mt-1 flex items-center gap-1.5">
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={chipStyle}>{chipLabel}</span>
-              {payslip && <FileText className="w-3.5 h-3.5" aria-label="Con liquidación" style={{ color: 'var(--primary)' }} strokeWidth={2.5} />}
-            </div>
-          </div>
-        </div>
-
-        {/* Badge — en móvil vive bajo el mes (ahí no cabe una columna aparte) */}
-        <span className="hidden sm:inline text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0" style={chipStyle}>
-          {chipLabel}
-        </span>
-        {payslip && (
-          <FileText className="hidden sm:block w-3.5 h-3.5 shrink-0" aria-label="Con liquidación" style={{ color: 'var(--primary)' }} strokeWidth={2.5} />
-        )}
-
-        {/* Monto + surplus */}
         <div className="flex-1 min-w-0">
-          {income
-            ? <p className="text-sm font-bold tabular-nums" style={{ color: 'var(--ink)' }}>{formatCLP(income.amount)}</p>
-            : <p className="text-sm" style={{ color: 'var(--ink-3)' }}>—</p>
-          }
+          <p className="flex items-center gap-1.5">
+            <span className="text-sm font-bold" style={{ color: 'var(--ink)' }}>{monthName}</span>
+            <span className="text-[11px]" style={{ color: 'var(--ink-3)' }}>{year}</span>
+            {payslip && <FileText className="w-3.5 h-3.5" aria-label="Con liquidación" style={{ color: 'var(--primary)' }} strokeWidth={2.5} />}
+          </p>
           {!isCurrent && surplus !== null && expense > 0 && prevIncome && (
             <p className="text-[11px] font-semibold tabular-nums mt-0.5"
               style={{ color: surplus >= 0 ? 'var(--mint-ink)' : 'var(--ink-2)' }}>
               {surplus >= 0 ? 'Sobró ' : 'Déficit '}{formatCLP(Math.abs(surplus))}
-              {' '}· {surplus >= 0 ? '' : '−'}{Math.abs(Math.round((surplus / prevIncome.amount) * 100))}% del sueldo anterior
             </p>
           )}
         </div>
+
+        {income
+          ? <p className="text-sm font-bold tabular-nums" style={{ color: 'var(--ink)' }}>{formatCLP(income.amount)}</p>
+          : <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={chipStyle}>{chipLabel}</span>}
 
         <ChevronRight className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden style={{ color: 'var(--ink-3)' }} />
       </button>
