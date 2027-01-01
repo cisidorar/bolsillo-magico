@@ -225,30 +225,6 @@ export default async function RecurrentesPage({
   const yearlyEstimate = Math.round(monthlyItems.reduce((s, r) => s + monthlyEquivalent(r), 0) * 12)
     + annualItems.reduce((s, r) => s + r.amount, 0)
 
-  // Los cobros de este mes, pagados y por pagar (héroe de la página)
-  const monthKey = dateStr.slice(0, 7)
-  const monthCharges: MonthCharge[] = recurringWithCounts.flatMap(r => {
-    const paid = paidThisMonthSet.has(r.id)
-    let day = r.billing_day
-    if (!paid) {
-      if (!r.is_active || isInstallmentDone(r)) return []
-      if (r.billing_month !== null && r.billing_month !== month) return []
-      if (r.billing_month === null && (r.interval_months ?? 1) > 1) {
-        const d = chargeDateStr(r)
-        // Uno atrasado sigue contando aunque su fecha proyectada haya quedado atrás
-        if (d.slice(0, 7) !== monthKey && !overdueItems.some(o => o.id === r.id)) return []
-        day = d.slice(0, 7) === monthKey ? Number(d.slice(8)) : todayDate
-      }
-    }
-    const spent = (expensesByRecurring[r.id] ?? []).filter(e => e.date.startsWith(monthKey))
-    if (paid && spent.length) day = Number(spent[0].date.slice(8))
-    return [{
-      id: r.id, name: r.name, domain: r.domain ?? null, day, paid,
-      amount: paid ? spent.reduce((t, e) => t + e.amount, 0) : r.amount,
-      overdue: !paid && overdueItems.some(o => o.id === r.id),
-    }]
-  }).sort((x, y) => x.day - y.day)
-
   // ── F8 — Calendario de flujo de caja (próximos 30 días) ──────────────────
   const paydayNum        = (profile as { payday?: number | null } | null)?.payday ?? null
   const paydayIsLBD       = (paydayPrefRow as { payday_last_business_day?: boolean } | null)?.payday_last_business_day ?? false
@@ -280,6 +256,30 @@ export default async function RecurrentesPage({
     }
     return dStr
   }
+
+  // Los cobros de este mes, pagados y por pagar (héroe de la página)
+  const monthKey = dateStr.slice(0, 7)
+  const monthCharges: MonthCharge[] = recurringWithCounts.flatMap(r => {
+    const paid = paidThisMonthSet.has(r.id)
+    let day = r.billing_day
+    if (!paid) {
+      if (!r.is_active || isInstallmentDone(r)) return []
+      if (r.billing_month !== null && r.billing_month !== month) return []
+      if (r.billing_month === null && (r.interval_months ?? 1) > 1) {
+        const d = chargeDateStr(r)
+        // Uno atrasado sigue contando aunque su fecha proyectada haya quedado atrás
+        if (d.slice(0, 7) !== monthKey && !overdueItems.some(o => o.id === r.id)) return []
+        day = d.slice(0, 7) === monthKey ? Number(d.slice(8)) : todayDate
+      }
+    }
+    const spent = (expensesByRecurring[r.id] ?? []).filter(e => e.date.startsWith(monthKey))
+    if (paid && spent.length) day = Number(spent[0].date.slice(8))
+    return [{
+      id: r.id, name: r.name, domain: r.domain ?? null, day, paid,
+      amount: paid ? spent.reduce((t, e) => t + e.amount, 0) : r.amount,
+      overdue: !paid && overdueItems.some(o => o.id === r.id),
+    }]
+  }).sort((x, y) => x.day - y.day)
 
   // Qué mirar: cargos de la semana (todos, vayan o no a tarjeta), impacto anual
   // de cambios de precio y peso por categoría.
