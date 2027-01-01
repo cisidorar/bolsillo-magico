@@ -223,7 +223,7 @@ Generously rounded throughout — the system has no sharp corners outside of hai
 Una lista de movimientos en el tiempo es un solo libro agrupado por mes, con filtro arriba; no varias listas lado a lado. Cada fila: ícono del tipo, nombre, una línea de estado con la fecha, y el monto. El color va en la línea de estado (sin etiquetas), y los identificadores internos nunca se muestran. Los números que se usan para pagar (cliente, ROL) se copian con un toque.
 
 ### Metas: el bolsillo que se llena
-En Ahorro, cada meta es el bolsillo del logo (`components/ahorro/`, canvas sin librerías). Es el único lugar de la app con movimiento continuo, porque su trabajo es motivar.
+En Ahorro, y en chico en Inicio (`MiniGoal`, sin marcas de cuartos), cada meta es el bolsillo del logo (`components/ahorro/`, canvas sin librerías). Es el único lugar de la app con movimiento continuo, porque su trabajo es motivar.
 - Se llena por área (`pocketLevel`): abajo depósitos en color pleno, encima cuentas en tono suave. Las burbujas solo aparecen si los depósitos ganaron interés desde ayer.
 - Lo que se mueve es el dibujo, nunca la verdad: los montos muestran el valor real desde la carga y solo ruedan cuando cambian.
 - Las monedas caen cuando el total sube; las estrellas salen solo al cruzar 25, 50, 75 o 100%. El dorado acá es la estrella y las monedas de la marca, no un aviso.

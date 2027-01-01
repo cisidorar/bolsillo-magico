@@ -1,13 +1,14 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Landmark, Pencil, Play, Wallet } from 'lucide-react'
 import { formatCLP } from '@/lib/utils'
 import { getGoalIcon } from '@/lib/goal-icon'
 import { progressPct, amountRemaining, requiredMonthlyContribution } from '@/lib/savings-goals'
 import { nextMilestone, type GoalProgress } from '@/lib/goal-progress'
-import { coinCount, contributionSuggestions, crossedMilestone } from '@/lib/pocket-level'
+import { contributionSuggestions } from '@/lib/pocket-level'
 import GoalPocket, { type PocketHandle } from '@/components/ahorro/GoalPocket'
+import { usePocketMoments } from '@/components/ahorro/usePocketMoments'
 import { useRollingNumber } from '@/components/ahorro/useRollingNumber'
 import GoalContribute from '@/components/GoalContribute'
 import type { SavingsGoalRow } from '@/components/SavingsGoalsManager'
@@ -19,7 +20,6 @@ import type { SavingsGoalRow } from '@/components/SavingsGoalsManager'
 // antes de guardarlo y cada mes (franja discreta) se toca para ver cómo estaba. Los números son
 // siempre los reales: lo que se mueve es el dibujo.
 
-const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 const monthLong = (key: string) => new Date(key + '-15T12:00:00').toLocaleDateString('es-CL', { month: 'long' })
 
 const monthShort = (key: string) =>
@@ -38,7 +38,6 @@ export default function GoalCard({ goal: g, progress: p, today, onEdit }: {
   const [draft, setDraft] = useState(0)
   const [at, setAt] = useState<number | null>(null)          // mes que se está mirando; null = hoy
   const [playing, setPlaying] = useState(false)
-  const [reached, setReached] = useState<number | null>(null)
   // Aporte ya guardado que la página aún no trae: vale solo mientras `accounts` siga igual
   const [pendingAdd, setPendingAdd] = useState<{ base: number; amount: number } | null>(null)
   const added = pendingAdd && pendingAdd.base === p.accounts ? pendingAdd.amount : 0
@@ -73,22 +72,7 @@ export default function GoalCard({ goal: g, progress: p, today, onEdit }: {
     color: g.color, bubbles: p.interestToday > 0,
   }
 
-  // Si el total sube (un aporte, un depósito asignado, intereses) caen monedas,
-  // y al cruzar un cuarto de la meta salen estrellas del bolsillo.
-  const lastTotal = useRef(total)
-  const party = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useBeforePaint(() => {
-    const before = lastTotal.current
-    if (before === total) return
-    lastTotal.current = total
-    clearTimeout(party.current)
-    if (total < before) { setReached(null); return }
-    if (!past) pocket.current?.drop(pocketState, coinCount(total - before))
-    const hit = crossedMilestone(before, total, g.target_amount)
-    setReached(hit)
-    if (hit) party.current = setTimeout(() => pocket.current?.celebrate(hit === 100), 1300)
-  })
-  useEffect(() => () => clearTimeout(party.current), [])
+  const [reached, setReached] = usePocketMoments(pocket, total, g.target_amount, pocketState, !!past)
 
   // "Ver cómo creció": recorre los meses hasta hoy
   useEffect(() => {

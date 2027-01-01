@@ -46,7 +46,7 @@ export class PocketEngine {
   private starKick = 0
   private ink = '#5B6B82'; private font = 'sans-serif'
 
-  constructor(private canvas: HTMLCanvasElement, private box: HTMLElement, s: PocketState, private still: boolean) {
+  constructor(private canvas: HTMLCanvasElement, private box: HTMLElement, s: PocketState, private still: boolean, private compact = false) {
     this.ctx = canvas.getContext('2d')!
     this.s = s
     if (still) this.jump()
@@ -54,8 +54,7 @@ export class PocketEngine {
 
   /** Mide la tarjeta y la caja del bolsillo, y relee los colores del tema. */
   measure() {
-    const host = this.canvas.parentElement!
-    const a = host.getBoundingClientRect(), b = this.box.getBoundingClientRect()
+    const a = this.canvas.getBoundingClientRect(), b = this.box.getBoundingClientRect()
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
     this.W = a.width; this.H = a.height
     const w = Math.round(a.width * dpr), h = Math.round(a.height * dpr)
@@ -69,6 +68,8 @@ export class PocketEngine {
     this.font = css.fontFamily
     this.draw()
   }
+
+  private get scale() { return this.compact ? 0.55 : 1 }
 
   private jump() { this.dep = this.tDep = this.s.deposits; this.acc = this.tAcc = this.s.accounts }
 
@@ -88,7 +89,7 @@ export class PocketEngine {
     for (let i = 0; i < n; i++) {
       this.coins.push({
         x: this.cx + (Math.random() - 0.5) * this.R * 1.1, y: -14, vy: 60 + Math.random() * 80,
-        spin: Math.random() * 6, wait: i * Math.min(0.085, 1.1 / n), r: 7 + Math.random() * 3, wet: 0, share: (i + 1) / n,
+        spin: Math.random() * 6, wait: i * Math.min(0.085, 1.1 / n), r: (7 + Math.random() * 3) * this.scale, wet: 0, share: (i + 1) / n,
       })
     }
   }
@@ -97,13 +98,13 @@ export class PocketEngine {
   celebrate(big: boolean) {
     if (this.still) return
     this.starKick = 1
-    const n = big ? 90 : 34
+    const n = Math.round((big ? 90 : 34) * this.scale)
     for (let i = 0; i < n; i++) {
       const a = -Math.PI / 2 + (Math.random() - 0.5) * (big ? 2.3 : 1.5)
-      const p = (big ? 300 : 230) + Math.random() * (big ? 420 : 200)
+      const p = ((big ? 300 : 230) + Math.random() * (big ? 420 : 200)) * this.scale
       this.bits.push({
         x: this.cx + (Math.random() - 0.5) * this.R, y: this.top, vx: Math.cos(a) * p, vy: Math.sin(a) * p,
-        life: 0, max: 1.3 + Math.random() * 0.9, r: 4 + Math.random() * 7, rot: Math.random() * 3, star: true,
+        life: 0, max: 1.3 + Math.random() * 0.9, r: (4 + Math.random() * 7) * this.scale, rot: Math.random() * 3, star: true,
         color: i % 3 === 0 ? this.s.color : GOLD,
       })
     }
@@ -113,7 +114,7 @@ export class PocketEngine {
   /** Empuja la superficie. `at` va de 0 (izquierda) a 1 (derecha). */
   stir(at: number, force: number) {
     const c = Math.round(Math.max(0, Math.min(1, at)) * (COLS - 1))
-    for (let i = -3; i <= 3; i++) if (this.v[c + i] !== undefined) this.v[c + i] += force * 26 * (1 - Math.abs(i) / 4)
+    for (let i = -3; i <= 3; i++) if (this.v[c + i] !== undefined) this.v[c + i] += force * (this.compact ? 7 : 26) * (1 - Math.abs(i) / 4)
   }
 
   /** Dedo o mouse sobre el bolsillo, en coordenadas de la ventana. */
@@ -213,7 +214,7 @@ export class PocketEngine {
     // Estrella del logo: crece a medida que el bolsillo se llena
     const total = Math.min(1, this.dep + this.acc)
     const bob = this.still ? 0 : Math.sin(this.time * 1.6) * 3
-    starPath(ctx, cx, top - 26 + bob, 11 + total * 8 + this.starKick * 12, this.starKick * 3)
+    starPath(ctx, cx, top - 26 * this.scale + bob, (11 + total * 8 + this.starKick * 12) * this.scale, this.starKick * 3)
     ctx.fillStyle = GOLD; ctx.fill()
 
     for (const c of this.coins) if (!c.wet && c.wait <= 0) this.coin(c, 1)
@@ -247,7 +248,7 @@ export class PocketEngine {
 
     // Cuartos de la meta, por fuera del borde
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left'
-    for (const q of [25, 50, 75]) {
+    for (const q of this.compact ? [] : [25, 50, 75]) {
       const d = 1 - pocketLevel(q / 100), x = cx + R * Math.sqrt(1 - d * d), y = top + R * d
       const on = all * 100 >= q - 0.01
       ctx.beginPath(); ctx.arc(x, y, on ? 5 : 3.5, 0, 7); ctx.fillStyle = on ? s.color : this.ink; ctx.fill()
