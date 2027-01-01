@@ -3,16 +3,19 @@
 import { useState } from 'react'
 import { Plus, Wallet } from 'lucide-react'
 import ExpenseSheet from '@/components/ExpenseSheet'
+import ServiceLogo from '@/components/ServiceLogo'
 import { Estrella } from '@/components/site/Bolsillo'
 import { formatCLP } from '@/lib/utils'
-import { pocketLevel } from '@/lib/pocket-level'
 import type { BarItem } from '@/components/BudgetBarDetail'
 import type { Category, PaymentMethod } from '@/types'
 
 // ── El mes recién empieza (ene 2027) ────────────────────────────────────────
-// Sin gastos todavía, «$0» no dice nada. El héroe muestra lo que hay para el
-// mes (en el bolsillo), cuánto ya está comprometido en cobros fijos (lo que
-// pinta el fondo, por área) y los días que vienen con sus cobros y el sueldo.
+// Sin gastos todavía, «$0» no dice nada. El héroe hace la resta a la vista
+// (presupuesto menos cobros fijos), deja en el bolsillo solo el resultado y
+// lista los cobros que vienen y el sueldo. Un número, una
+// etiqueta: antes «Fijos» bajo el presupuesto se leía como «$720.000 en fijos».
+
+const SHOWN = 4
 
 interface Props {
   month: string                     // «enero»
@@ -27,79 +30,87 @@ interface Props {
 
 export default function MonthStart({ month, budget, fixed, today, days, payday, categories, paymentMethods }: Props) {
   const [open, setOpen] = useState(false)
-  const next = fixed.find(i => i.day >= today)
-  const [picked, setPicked] = useState<number | null>(null)
-  const day = picked ?? next?.day ?? today
-  const onDay = fixed.filter(i => i.day === day)
-
+  const [all, setAll] = useState(false)
+  // Los cobros fijos y el sueldo, en el orden en que llegan
+  const rows: { key: string; day: number; item: BarItem | null }[] = [
+    ...fixed.map(i => ({ key: i.id, day: i.day, item: i })),
+    ...(payday !== null ? [{ key: 'sueldo', day: payday, item: null }] : []),
+  ].sort((a, b) => a.day - b.day)
   const committed = fixed.reduce((s, i) => s + i.amount, 0)
   const free = budget ? budget - committed : null
-  const level = budget ? pocketLevel(Math.min(1, committed / budget)) : 0
   const Month = month.charAt(0).toUpperCase() + month.slice(1)
   const daysLeft = days - today + 1
+  const row = 'flex items-baseline justify-between gap-6 py-2'
 
   return (
     <div>
-      <div className="flex flex-col lg:flex-row lg:items-center gap-6 lg:gap-10">
-        <div className="flex-1 min-w-0">
+      {/* En el celular se lee en orden: la resta, el resultado y la acción */}
+      <div className="grid gap-5 lg:gap-x-10 lg:gap-y-4 lg:grid-cols-[1fr_auto] lg:items-center">
+        <div className="min-w-0">
           <h2 className="text-2xl lg:text-4xl font-semibold leading-tight text-balance" style={{ color: '#fff' }}>{Month} está en blanco</h2>
-          <p className="text-sm lg:text-base mt-2 max-w-[42ch] leading-relaxed" style={{ color: '#fff' }}>
-            {free === null
-              ? 'Anota tu primer gasto y acá verás en qué se va el mes.'
-              : committed === 0
-                ? <>Son unos <b className="tabular-nums">{formatCLP(Math.floor(budget! / daysLeft))}</b> al día.</>
-                : free >= 0
-                  ? <><b className="tabular-nums">{formatCLP(committed)}</b> ya tienen destino en cobros fijos. Te quedan <b className="tabular-nums">{formatCLP(free)}</b> libres, unos {formatCLP(Math.floor(free / daysLeft))} al día.</>
-                  : <>Tus cobros fijos suman <b className="tabular-nums">{formatCLP(committed)}</b>, más que el presupuesto.</>}
-          </p>
+          {budget ? (
+            <dl className="mt-3 max-w-[340px] text-sm lg:text-base tabular-nums" style={{ color: '#fff' }}>
+              <div className={row}><dt>Tu presupuesto</dt><dd className="font-bold">{formatCLP(budget)}</dd></div>
+              <div className={row} style={{ borderBottom: '2px solid rgba(255,255,255,0.35)' }}>
+                <dt>Menos cobros fijos{fixed.length > 0 && ` (${fixed.length})`}</dt><dd className="font-bold">−{formatCLP(committed)}</dd>
+              </div>
+              {free !== null && free < 0 && <div className={row}><dt>Te faltan</dt><dd className="font-bold">{formatCLP(-free)}</dd></div>}
+            </dl>
+          ) : (
+            <p className="text-sm lg:text-base mt-2 max-w-[42ch] leading-relaxed" style={{ color: '#fff' }}>
+              Anota tu primer gasto y acá verás en qué se va el mes.
+            </p>
+          )}
+        </div>
+
+        <div className="lp-pop w-full max-w-[300px] mx-auto lg:w-[300px] lg:col-start-2 lg:row-start-1 lg:row-span-2">
+          <Estrella className="mx-auto w-8 mb-2" />
+          <div className="w-full flex flex-col items-center pt-[9%] text-center"
+            style={{ aspectRatio: '2 / 1', background: '#fff', color: '#0E2A52', borderRadius: '0 0 9999px 9999px' }}>
+            <p className="text-xs font-semibold">{free === null ? 'Gastado' : 'Libre para gastar'}</p>
+            <p className="text-3xl lg:text-4xl font-semibold tabular-nums leading-none mt-1" style={{ fontFamily: 'var(--font-fredoka), sans-serif' }}>{formatCLP(Math.max(0, free ?? 0))}</p>
+            {free !== null && free > 0 && <p className="text-xs font-semibold tabular-nums mt-2" style={{ color: '#46597A' }}>{formatCLP(Math.floor(free / daysLeft))} al día</p>}
+          </div>
+        </div>
+
+        <div>
           <button type="button" onClick={() => setOpen(true)}
-            className="mt-4 inline-flex items-center gap-2 min-h-[48px] px-5 rounded-2xl text-sm font-bold transition-transform active:scale-[.97]"
+            className="inline-flex items-center justify-center gap-2 w-full lg:w-auto min-h-[48px] px-5 rounded-2xl text-sm font-bold transition-transform active:scale-[.97]"
             style={{ background: '#fff', color: '#0E2A52' }}>
             <Plus className="w-4 h-4" aria-hidden="true" /> Anotar el primer gasto
           </button>
         </div>
-
-        <div className="lp-pop w-full max-w-[300px] mx-auto lg:mx-0 flex-shrink-0">
-          <Estrella className="mx-auto w-8 mb-2" />
-          <div className="relative w-full overflow-hidden flex flex-col items-center pt-[9%] text-center"
-            style={{ aspectRatio: '2 / 1', background: '#fff', color: '#0E2A52', borderRadius: '0 0 9999px 9999px' }}>
-            {level > 0 && <div className="absolute inset-x-0 bottom-0" style={{ height: `${level * 100}%`, background: '#BBD4FF' }} aria-hidden="true" />}
-            <p className="relative text-xs font-semibold">{budget ? `Para ${month}` : 'Gastado'}</p>
-            <p className="relative text-3xl lg:text-4xl font-semibold tabular-nums leading-none mt-1" style={{ fontFamily: 'var(--font-fredoka), sans-serif' }}>{formatCLP(budget ?? 0)}</p>
-            {level > 0 && <p className="relative text-[11px] font-semibold mt-auto mb-[6%]">Fijos</p>}
-          </div>
-        </div>
       </div>
 
-      <div className="mt-6">
-        <ol className="flex items-end gap-px lg:gap-1" aria-label={`Días de ${month}`}>
-          {Array.from({ length: days }, (_, i) => i + 1).map(d => {
-            const charges = fixed.filter(i => i.day === d)
-            const isPayday = d === payday
-            const isToday = d === today
-            const marked = charges.length > 0 || isPayday
-            const label = `${d} de ${month}${isToday ? ', hoy' : ''}${isPayday ? ', llega tu sueldo' : ''}${charges.map(c => `, ${c.name} ${formatCLP(c.amount)}`).join('')}`
-            return (
-              <li key={d} className="flex-1 min-w-0">
-                <button type="button" onClick={() => setPicked(d)} onPointerEnter={e => { if (e.pointerType === 'mouse') setPicked(d) }}
-                  aria-label={label} aria-pressed={d === day} tabIndex={marked || isToday ? 0 : -1}
-                  className="w-full h-14 flex flex-col items-center justify-end gap-1">
-                  {isPayday && <Wallet className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'var(--mint-on-brand-soft)' }} aria-hidden="true" />}
-                  {charges.length > 0 && <span className="w-1.5 h-1.5 lg:w-2.5 lg:h-2.5 rounded-full flex-shrink-0" style={{ background: 'var(--gold-on-brand)' }} aria-hidden="true" />}
-                  <span className="pr-in block w-full max-w-[14px] rounded-full" aria-hidden="true"
-                    style={{ ['--d' as string]: `${d * 12}ms`, height: isToday ? 28 : marked ? 18 : 10, background: isToday || d === day ? '#fff' : 'rgba(255,255,255,0.3)' }} />
-                </button>
+      {rows.length > 0 && (
+        <div className="mt-6">
+          <h3 className="text-sm font-bold mb-1" style={{ color: '#fff' }}>Próximos cobros</h3>
+          <ul className="grid lg:grid-cols-2 lg:gap-x-10" style={{ color: '#fff' }}>
+            {(all ? rows : rows.slice(0, SHOWN)).map(r => (
+              <li key={r.key} className="flex items-center gap-3 py-2 min-w-0">
+                {r.item
+                  ? <ServiceLogo domain={r.item.domain} name={r.item.name} size={32} className="flex-shrink-0" />
+                  : <span className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(255,255,255,0.15)' }}><Wallet className="w-4 h-4" style={{ color: 'var(--mint-on-brand-soft)' }} aria-hidden="true" /></span>}
+                <span className="flex-1 min-w-0">
+                  <span className="block text-sm font-semibold truncate">{r.item?.name ?? 'Llega tu sueldo'}</span>
+                  <span className="block text-xs">
+                    {r.day === today ? 'Hoy' : `${r.day} de ${month}`}
+                    {r.item && r.day < today && ' · sin registrar'}
+                    {r.item?.installment && ` · ${r.item.installment}`}
+                  </span>
+                </span>
+                {r.item && <span className="text-sm font-bold tabular-nums flex-shrink-0">{formatCLP(r.item.amount)}</span>}
               </li>
-            )
-          })}
-        </ol>
-        <p className="text-xs lg:text-sm mt-2 tabular-nums" style={{ color: '#fff' }} aria-live="polite">
-          <b>{day === today ? 'Hoy' : `${day} de ${month}`}</b>
-          {onDay.map(c => <span key={c.id}> · {c.name} {formatCLP(c.amount)}</span>)}
-          {day === payday && <span> · llega tu sueldo</span>}
-          {onDay.length === 0 && day !== payday && <span> · sin cobros fijos</span>}
-        </p>
-      </div>
+            ))}
+          </ul>
+          {rows.length > SHOWN && (
+            <button type="button" onClick={() => setAll(v => !v)} aria-expanded={all}
+              className="inline-flex items-center min-h-[44px] text-sm font-bold underline underline-offset-4" style={{ color: '#fff' }}>
+              {all ? 'Ver menos' : `Ver ${rows.length - SHOWN} más`}
+            </button>
+          )}
+        </div>
+      )}
 
       {open && <ExpenseSheet categories={categories} paymentMethods={paymentMethods} isOpen={open} onClose={() => setOpen(false)} />}
     </div>

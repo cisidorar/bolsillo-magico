@@ -642,6 +642,8 @@ export default async function DashboardPage() {
   // Mes sin gastos: el héroe mira hacia adelante y las listas vacías dan paso
   // al cierre del mes anterior.
   const emptyMonth = total === 0 && !stmt
+  // El héroe ya lista los cobros: la tarjeta «Próximos pagos» los repetiría
+  const fixedInHero = emptyMonth && pendingItems.length + upcomingItems.length > 0
   const monthStart = emptyMonth ? (
     <MonthStart month={monthName(month).toLowerCase()} budget={budgetAmount} fixed={[...pendingItems, ...upcomingItems]}
       today={todayDate} days={daysInMonth}
@@ -1131,7 +1133,7 @@ export default async function DashboardPage() {
             )}
 
             {/* ── Próximos pagos ── */}
-            {proximosPagos.length > 0 && (
+            {!fixedInHero && proximosPagos.length > 0 && (
               <div className="card-flat p-4">
                 <div className="flex items-center justify-between mb-3">
                   <h2 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Próximos pagos</h2>
@@ -1406,7 +1408,7 @@ export default async function DashboardPage() {
           )}
 
           {/* Próximos pagos mobile */}
-          {proximosPagos.length > 0 && (
+          {!fixedInHero && proximosPagos.length > 0 && (
             <div>
               <div className="flex items-center justify-between mb-2.5">
                 <h2 className="text-sm font-bold flex items-center gap-1.5" style={{ color: 'var(--ink-2)' }}>

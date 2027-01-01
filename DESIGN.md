@@ -231,7 +231,7 @@ En Ahorro, y en chico en Inicio (`MiniGoal`, sin marcas de cuartos), cada meta e
 - Fuera de pantalla se detiene; con movimiento reducido se dibuja quieto.
 
 ### Inicio con el mes en blanco
-Sin gastos, el héroe no muestra «$0»: `MonthStart` pone el presupuesto en el bolsillo (los cobros fijos pintan el fondo, por área), una tira con los días del mes, sus cobros y el sueldo, y una sola acción. Las listas vacías dan paso a `MonthRecap` (cómo cerraste el mes anterior).
+Sin gastos, el héroe no muestra «$0»: `MonthStart` escribe la resta (presupuesto menos cobros fijos), deja en el bolsillo solo lo libre (nunca dos cifras adentro), lista los próximos cobros y el sueldo y una sola acción. Las listas vacías dan paso a `MonthRecap` (cómo cerraste el mes anterior).
 
 ### Momentos
 `components/Moments.tsx`: la boleta que cae al bolsillo al guardar un gasto nuevo (`dropReceipt`) y el sello «Pagado»/«Cobrado» al pagar (`stamp`). Duran 1,4 s, no reciben toques y solo salen si se guardó. Con movimiento reducido no hay boleta y el sello aparece quieto.
