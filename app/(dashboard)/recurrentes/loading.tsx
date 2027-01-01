@@ -71,7 +71,10 @@ export default function LoadingRecurrentes() {
       </div>
 
       {/* Hero "Tus cobros del mes" */}
-      <div className="rounded-3xl mb-6 hero-gradient h-[800px] lg:h-[500px]" />
+      <div className="grid gap-4 lg:grid-cols-[1fr_340px] mb-6">
+        <div className="rounded-3xl hero-gradient h-[200px]" />
+        <div className="card h-[170px] lg:h-auto" />
+      </div>
 
       {/* Cambios de precio · Dónde se va */}
       <div className="grid gap-4 lg:gap-6 lg:grid-cols-2 mb-6">
