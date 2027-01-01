@@ -39,8 +39,8 @@ export default function GoalsAllocation({ allocation: a, goals, detailed = false
       <p className="text-lg font-extrabold tabular-nums mt-4" style={{ color: 'var(--ink)' }}>{formatCLP(a.assigned)}</p>
 
       <div className="flex gap-0.5 h-3 rounded-full overflow-hidden mt-2" aria-hidden="true" style={{ background: 'var(--surface-2)' }}>
-        {goals.filter(g => g.current_amount > 0).map(g => (
-          <div key={g.id} style={{ width: `${(g.current_amount / base) * 100}%`, background: g.color }} />
+        {goals.filter(g => g.current_amount > 0).map((g, i) => (
+          <div key={g.id} className="rc-grow-seg" style={{ width: `${(g.current_amount / base) * 100}%`, background: g.color, '--d': `${i * 120}ms` } as React.CSSProperties} />
         ))}
       </div>
 

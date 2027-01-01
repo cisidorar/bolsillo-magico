@@ -31,6 +31,8 @@ export interface GoalProgress {
   depositsValue: number
   /** Interés ganado por sus depósitos desde el primer ciclo. */
   interestTotal: number
+  /** Lo que sumaron de interés sus depósitos desde ayer. */
+  interestToday: number
   /** Cierre de cada mes, hasta 6, desde el primero con plata. El último es hoy. */
   months:   GoalMonthPoint[]
   thisMonth: { contributed: number; interest: number }
@@ -95,6 +97,7 @@ export function buildGoalProgress(
     }).sort((a, b) => a.maturity_date.localeCompare(b.maturity_date)),
     depositsValue,
     interestTotal: interestUntil(today),
+    interestToday: Math.max(0, interestUntil(today) - interestUntil(new Date(Date.UTC(y, m - 1, Number(today.slice(8)) - 1)).toISOString().slice(0, 10))),
     months: first === -1 ? [] : points.slice(first),
     thisMonth: { interest, contributed: depositsAt(today) - depositsAt(prevEnd) - interest + moved },
   }
