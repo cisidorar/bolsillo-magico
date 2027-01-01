@@ -16,7 +16,7 @@ import type { SavingsGoalRow } from '@/components/SavingsGoalsManager'
 // Cas: "que cada DAP se asocie a una meta… que sea satisfactorio verlo crecer".
 // La meta es el bolsillo del logo: se llena por área con depósitos (tono pleno)
 // y cuentas (tono suave), caen monedas al aportar, el monto que se escribe se ve
-// antes de guardarlo y cada mes se toca para ver cómo estaba. Los números son
+// antes de guardarlo y cada mes (franja discreta) se toca para ver cómo estaba. Los números son
 // siempre los reales: lo que se mueve es el dibujo.
 
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -170,41 +170,34 @@ export default function GoalCard({ goal: g, progress: p, today, onEdit }: {
       </div>
 
       {months.length >= 2 && (
-        <div className="relative mt-5">
+        <div className="relative mt-3">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Cómo ha crecido</p>
+            <p className="text-xs" style={{ color: 'var(--ink-2)' }}>Cómo ha crecido</p>
             <button type="button" disabled={playing} onClick={() => { setReached(null); setAt(0); setPlaying(true) }}
-              className="inline-flex items-center gap-1.5 min-h-[44px] pl-3 text-xs font-bold disabled:opacity-50" style={{ color: 'var(--primary-text)' }}>
-              <Play className="w-3.5 h-3.5" aria-hidden="true" /> Ver crecer
+              className="inline-flex items-center gap-1 min-h-[44px] pl-3 text-xs font-semibold disabled:opacity-50" style={{ color: 'var(--primary-text)' }}>
+              <Play className="w-3 h-3" aria-hidden="true" /> Ver crecer
             </button>
           </div>
-          <ol className="flex items-end gap-2 mt-1">
+          <ol className="flex items-end">
             {months.map((m, i) => {
               const total = m.deposits + m.accounts
               const last = i === months.length - 1
               const on = at === null ? last : at === i
               return (
-                <li key={m.key} className="flex-1 min-w-0">
-                  <button type="button" aria-pressed={on} aria-label={`${monthLong(m.key)}: ${formatCLP(total)}`}
+                <li key={m.key} className="w-11">
+                  <button type="button" aria-pressed={on} aria-label={`${monthLong(m.key)}: ${formatCLP(total)}`} title={formatCLP(total)}
                     onClick={() => { setPlaying(false); setReached(null); setAt(last ? null : i) }}
-                    className="group w-full flex flex-col items-center rounded-lg transition-transform duration-200 active:scale-[.97]">
-                  <span className="text-[9px] whitespace-nowrap tabular-nums mb-1" style={{ color: on ? 'var(--ink)' : 'var(--ink-2)', fontWeight: on ? 800 : 500 }}>{formatCLP(total)}</span>
-                  <span className={`w-full flex flex-col justify-end h-24 transition-opacity duration-200 ${on ? '' : 'opacity-50 group-hover:opacity-80'}`} aria-hidden="true">
-                    <span className={`block rounded-t-lg ${grow}`} style={{ height: grown ? `${(m.accounts / maxMonth) * 100}%` : 0, background: soft }} />
-                    <span className={`block ${m.accounts > 0 ? '' : 'rounded-t-lg'} ${grow}`} style={{ height: grown ? `${(m.deposits / maxMonth) * 100}%` : 0, background: g.color }} />
-                  </span>
-                  <span className="text-[11px] mt-1 capitalize" style={{ color: on ? 'var(--ink)' : 'var(--ink-2)', fontWeight: on ? 700 : 500 }}>{monthShort(m.key)}</span>
+                    className="group w-full flex flex-col items-center rounded-lg">
+                    <span className="h-8 flex items-end" aria-hidden="true">
+                      <span className={`block w-1.5 rounded-full ${grow} ${on ? '' : 'opacity-40 group-hover:opacity-70'}`}
+                        style={{ height: grown ? `${Math.max(12, (total / maxMonth) * 100)}%` : 0, background: g.color }} />
+                    </span>
+                    <span className="text-[11px] mt-1 capitalize" style={{ color: on ? 'var(--ink)' : 'var(--ink-2)', fontWeight: on ? 700 : 500 }}>{monthShort(m.key)}</span>
                   </button>
                 </li>
               )
             })}
           </ol>
-          {accounts > 0 && p.depositsValue > 0 && (
-            <p className="text-xs mt-2 flex flex-wrap gap-x-4 gap-y-1" style={{ color: 'var(--ink-2)' }}>
-              <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ background: g.color }} aria-hidden="true" />Depósitos</span>
-              <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full" style={{ background: soft }} aria-hidden="true" />Cuentas, desde que las asignaste</span>
-            </p>
-          )}
         </div>
       )}
 
