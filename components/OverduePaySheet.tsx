@@ -1,5 +1,6 @@
 'use client'
 
+import { stamp } from '@/components/Moments'
 import { useState, useEffect } from 'react'
 import { useBackdropClose } from '@/components/useBackdropClose'
 import { createClient } from '@/lib/supabase/client'
@@ -69,6 +70,7 @@ export default function OverduePaySheet({ atrasado: r, userId, dateStr, firstIte
       return
     }
     setDone(true)
+    stamp('Pagado', r.name)
     setTimeout(() => { setOpen(false); router.refresh() }, 800)
   }
 

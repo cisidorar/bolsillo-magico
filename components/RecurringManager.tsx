@@ -1,5 +1,6 @@
 'use client'
 
+import { stamp } from '@/components/Moments'
 import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { useBackdropClose } from '@/components/useBackdropClose'
 import { createClient } from '@/lib/supabase/client'
@@ -401,7 +402,7 @@ export default function RecurringManager({ items: init, categories, paymentMetho
     // navegador), que se corre un día en la noche (ver CLAUDE.md, Date Handling).
     const dateStr = getNowChile().dateStr
 
-    await supabase.from('expenses').insert({
+    const { error: insertErr } = await supabase.from('expenses').insert({
       user_id:              userId,
       amount:               item.amount,
       category_id:          item.category_id ?? null,
@@ -424,6 +425,7 @@ export default function RecurringManager({ items: init, categories, paymentMetho
     }
 
     setRegisterState(prev => ({ ...prev, [item.id]: 'done' }))
+    if (!insertErr) stamp('Pagado', item.name)
     router.refresh()
     setTimeout(() => setRegisterState(prev => {
       const next = { ...prev }; delete next[item.id]; return next

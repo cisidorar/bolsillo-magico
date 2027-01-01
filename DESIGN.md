@@ -230,6 +230,9 @@ En Ahorro, y en chico en Inicio (`MiniGoal`, sin marcas de cuartos), cada meta e
 - El monto que se escribe se ve antes de guardar (línea punteada), y cada mes se toca para ver cómo estaba.
 - Fuera de pantalla se detiene; con movimiento reducido se dibuja quieto.
 
+### Momentos
+`components/Moments.tsx`: la boleta que cae al bolsillo al guardar un gasto nuevo (`dropReceipt`) y el sello «Pagado»/«Cobrado» al pagar (`stamp`). Duran 1,4 s, no reciben toques y solo salen si se guardó. Con movimiento reducido no hay boleta y el sello aparece quieto.
+
 ### Grouped disclosures
 - Secondary readings that open on demand live as rows of one card (`SignalRow`: 40px badge, title, summary, chevron), never as a stack of full-width collapsed cards.
 

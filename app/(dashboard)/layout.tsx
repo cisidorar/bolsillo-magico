@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import BottomNav from '@/components/BottomNav'
 import SideNav from '@/components/SideNav'
 import AutoRegister from '@/components/AutoRegister'
+import Moments from '@/components/Moments'
 import Link from 'next/link'
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -29,6 +30,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <div className="min-h-screen" style={{ backgroundColor: 'var(--bg-page)' }}>
       <AutoRegister />
+      <Moments />
       {/* Desktop sidebar */}
       <SideNav userName={userName} userEmail={user.email ?? ''} avatarUrl={profile?.avatar_url ?? null}
                features={navFeatures} isAdmin={access?.isAdmin ?? false} tripInvites={tripInvites} />

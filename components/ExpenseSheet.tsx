@@ -10,6 +10,7 @@ import { cn, formatCLP, isEmoji } from '@/lib/utils'
 import { getCategoryIcon } from '@/lib/category-icons'
 import { suggestCategory, recordCategoryRule, type CategorySuggestion } from '@/app/actions/suggest-category'
 import { useToast } from '@/components/ToastProvider'
+import { dropReceipt } from '@/components/Moments'
 import { saveSharedExpense } from '@/app/actions/shared'
 import { TRIP_CATEGORIES, guessTripCategory, type TripCategory } from '@/lib/shared-split'
 import type { Category, PaymentMethod, ExpenseWithRelations } from '@/types'
@@ -362,6 +363,7 @@ export default function ExpenseSheet({
       if (!res.ok) { setError(res.error); return }
       router.refresh()
       close()
+      dropReceipt(desc.trim() || trip.name, parseInt(amount))
       showToast(`Gasto del viaje «${trip.name}» guardado`)
       return
     }
@@ -404,6 +406,8 @@ export default function ExpenseSheet({
       if (desc && catId) {
         recordCategoryRule(desc, catId, 'manual').catch(() => {})
       }
+
+      dropReceipt(desc.trim() || cats.find(c => c.id === catId)?.name || 'Gasto', parseInt(amount))
 
       // "Pagué por otros": el gasto ya quedó guardado completo; ahora el reparto.
       if (splitAfterSave && inserted) {

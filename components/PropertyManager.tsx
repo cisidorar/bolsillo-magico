@@ -1,5 +1,6 @@
 'use client'
 
+import { stamp } from '@/components/Moments'
 import { useState, useMemo, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import {
@@ -363,6 +364,11 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
     return true
   }
 
+  function stampCharge(id: string) {
+    const c = charges.find(x => x.id === id)
+    if (c) stamp(c.direction === 'in' ? 'Cobrado' : 'Pagado', KIND_LABEL[c.kind] ?? c.kind)
+  }
+
   /**
    * Guardado de la propiedad. No pasa por `run()` porque necesita el id que
    * devuelve el insert: al crear una propiedad nueva hay que saltar a ella.
@@ -460,7 +466,7 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
           busy={busy} unconfirmed={health.unconfirmed as Charge[]}
           onOpen={c => setDetailCharge(c)}
           onPay={c => setPayFor(c)}
-          onConfirmReceipts={id => { void run(() => confirmRentReceipts(id)) }}
+          onConfirmReceipts={id => { void run(() => confirmRentReceipts(id)).then(ok => { if (ok) stampCharge(id) }) }}
           cobrosHref={`/propiedad?prop=${property.id}&view=cobros`}
           onUploadBill={kind => setBillUploader(kind ?? 'electricity')}
           onRegister={c => setRegister({ id: c?.id ?? null })}
@@ -471,7 +477,7 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
               infoHref={`/propiedad?prop=${property.id}&view=info`} />
           )}
           onBulkPay={cs => setBulkPayFor(cs)}
-          onConfirm={id => { void run(() => confirmCharge(id)) }}
+          onConfirm={id => { void run(() => confirmCharge(id)).then(ok => { if (ok) stampCharge(id) }) }}
           receipts={receiptSummaries}
           notice={currentNotice && (
             <div className="card p-4 pr-fade"><RentNoticeDoc notice={currentNotice} /></div>
@@ -615,7 +621,10 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
             if (receipt) { fd = new FormData(); fd.append('file', receipt) }
             if (await run(() => markChargePaid(payFor.id, date, amount, {
               receiptForm: fd, externalRef, billBreakdown, expense,
-            }))) setPayFor(null)
+            }))) {
+              stamp(payFor.direction === 'in' ? 'Cobrado' : 'Pagado', KIND_LABEL[payFor.kind] ?? payFor.kind)
+              setPayFor(null)
+            }
           }}
         />
       )}
@@ -642,6 +651,7 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
               if (!res.ok) { setError(res.error); setBusy(false); return }
             }
             setBusy(false)
+            stamp(bulkPayFor[0].direction === 'in' ? 'Cobrado' : 'Pagado', bulkPayFor.length === 1 ? KIND_LABEL[bulkPayFor[0].kind] ?? bulkPayFor[0].kind : `${bulkPayFor.length} cuentas`)
             setBulkPayFor(null)
             router.refresh()
           }}
@@ -656,7 +666,10 @@ export default function PropertyManager({ property, charges, lease, ipcSeries, p
           error={error}
           onReject={(receiptId, reason) => run(() => rejectReceipt(receiptId, reason))}
           onConfirmReceipts={async () => {
-            if (await run(() => confirmRentReceipts(detailCharge.id))) setDetailCharge(null)
+            if (await run(() => confirmRentReceipts(detailCharge.id))) {
+              stampCharge(detailCharge.id)
+              setDetailCharge(null)
+            }
           }}
           onEdit={() => { setChargeForm(detailCharge); setDetailCharge(null) }}
           onRegister={view === 'estado' && registerItems.some(i => i.id === detailCharge.id)
