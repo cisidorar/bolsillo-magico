@@ -17,6 +17,7 @@ import PorCobrarView from '@/components/PorCobrarView'
 import ReceivablesCard from '@/components/ReceivablesCard'
 import type { ReceivableWithExpense } from '@/lib/receivables'
 import { SHOW_TRIPS } from '@/lib/features'
+import { fetchGoalDepositsValue } from '@/lib/goal-deposits'
 import { getUserAccess } from '@/lib/supabase/server'
 import CompartidosToggle, { type CompartidosTab } from '@/components/CompartidosToggle'
 
@@ -113,6 +114,7 @@ export default async function CompartidosPage({
         ? supabase.from('savings_goals').select('id, target_amount, current_amount, target_date').eq('id', myMember.savings_goal_id).maybeSingle()
         : Promise.resolve({ data: null }),
     ])
+    if (goalRow) goalRow.current_amount += await fetchGoalDepositsValue(supabase, user.id, goalRow.id as string, today)
     const capacity = monthlyCapacity(months.map(m => {
       const key = `${m.year}-${String(m.month).padStart(2, '0')}`
       return {

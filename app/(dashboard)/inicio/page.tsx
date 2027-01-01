@@ -18,7 +18,10 @@ import OverduePaySheet from '@/components/OverduePaySheet'
 import ServiceLogo from '@/components/ServiceLogo'
 import CicloSueldo from '@/components/CicloSueldo'
 import ReceivablesCard from '@/components/ReceivablesCard'
+import SavingsGoalsCard, { type GoalCardRow } from '@/components/SavingsGoalsCard'
 import type { ReceivableWithExpense } from '@/lib/receivables'
+import { GOAL_DEPOSIT_COLS } from '@/lib/goal-deposits'
+import { withGoalTotals, type GoalDeposit } from '@/lib/goal-progress'
 import { SHOW_TRIPS } from '@/lib/features'
 import NextTripCard, { TripSettleChips } from '@/components/NextTripCard'
 import { getNextTrip, getTripsToSettle } from '@/lib/next-trip'
@@ -110,6 +113,8 @@ export default async function DashboardPage() {
   const fundingYear       = fundingRange?.year  ?? year
 
   const tripsOn = SHOW_TRIPS || (await getUserAccess())?.features.viajes === true
+  // Las metas se administran en Ahorro; sin ese módulo, en Presupuesto
+  const goalsHref = (await getUserAccess())?.features.ahorro ? '/inversiones?view=ahorro' : '/presupuesto'
 
   // "Para empezar": solo cuentas de menos de 30 días; cuenta gastos en total (no solo del mes).
   const accountAgeDays = (Date.now() - new Date(user!.created_at).getTime()) / 86_400_000
@@ -133,6 +138,7 @@ export default async function DashboardPage() {
     nextTrip,
     tripsToSettle,
     { data: receivablesRaw },
+    { data: goalsRaw }, { data: goalDeposits },
   ] = await Promise.all([
     supabase
       .from('expenses')
@@ -200,7 +206,12 @@ export default async function DashboardPage() {
       .is('received_at', null)
       .eq('forgiven', false)
       .order('created_at', { ascending: true }),
+    // Metas de ahorro activas (ene 2027)
+    supabase.from('savings_goals').select('id, name, target_amount, current_amount, target_date, icon, color')
+      .eq('user_id', user!.id).eq('is_active', true).order('created_at').order('target_date'),
+    supabase.from('term_deposits').select(GOAL_DEPOSIT_COLS).eq('user_id', user!.id),
   ])
+  const goalTotals = withGoalTotals((goalsRaw ?? []) as GoalCardRow[], (goalDeposits ?? []) as GoalDeposit[], dateStr)
   const receivables = (receivablesRaw ?? []) as unknown as ReceivableWithExpense[]
 
   // ── Derivaciones ─────────────────────────────────────────────────────────
@@ -1036,6 +1047,8 @@ export default async function DashboardPage() {
           {tripsOn && tripsToSettle.length > 0 && <TripSettleChips trips={tripsToSettle} />}
             {tripsOn && nextTrip && <NextTripCard trip={nextTrip} />}
 
+            <SavingsGoalsCard goals={goalTotals} today={dateStr} manageHref={goalsHref} />
+
             {/* ── Ciclo de sueldo ── */}
             <CicloSueldo
               sueldo={sueldoEstimado}
@@ -1296,6 +1309,8 @@ export default async function DashboardPage() {
           {startCard}
           {tripsOn && tripsToSettle.length > 0 && <TripSettleChips trips={tripsToSettle} />}
             {tripsOn && nextTrip && <NextTripCard trip={nextTrip} />}
+
+          <SavingsGoalsCard goals={goalTotals} today={dateStr} manageHref={goalsHref} />
 
           {/* Ciclo de sueldo mobile */}
           <CicloSueldo

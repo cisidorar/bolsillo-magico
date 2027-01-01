@@ -3,6 +3,7 @@
 import { SAVE_ERROR, DELETE_ERROR } from '@/lib/db-error'
 import { useState, useCallback } from 'react'
 import { useBackdropDialog } from '@/components/useBackdropClose'
+import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { Plus, X, Timer, Trash2, ChevronRight, CheckCircle2 } from 'lucide-react'
 import { formatCLP } from '@/lib/utils'
@@ -84,6 +85,8 @@ function focusOff(e: React.FocusEvent<HTMLInputElement>) {
 interface Props {
   userId:          string
   initialDeposits: TermDeposit[]
+  /** Metas activas: cada depósito puede pertenecer a una (ene 2027). */
+  goals?: { id: string; name: string; color: string }[]
 }
 interface FormState {
   bank:         string
@@ -94,9 +97,10 @@ interface FormState {
   maturityDate: string
   renewable:    boolean
   notes:        string
+  goalId:       string | null
 }
 const emptyForm: FormState = {
-  bank: '', amount: '', interestRate: '', startDate: todayStr(), termDays: '', maturityDate: '', renewable: false, notes: '',
+  bank: '', amount: '', interestRate: '', startDate: todayStr(), termDays: '', maturityDate: '', renewable: false, notes: '', goalId: null,
 }
 
 // Estado del mini-form de renovación (solo lo que cambia entre ciclos)
@@ -105,8 +109,10 @@ interface RenewState {
   compoundCapital: boolean  // true = capital + interés; false = solo capital
 }
 
-export default function TermDepositManager({ userId, initialDeposits }: Props) {
+export default function TermDepositManager({ userId, initialDeposits, goals = [] }: Props) {
   const supabase = createClient()
+  // Las tarjetas de metas se calculan en el servidor: refrescar tras cada cambio
+  const router = useRouter()
 
   const [deposits,      setDeposits]      = useState<TermDeposit[]>(initialDeposits)
   const [showForm,      setShowForm]      = useState(false)
@@ -190,6 +196,7 @@ export default function TermDepositManager({ userId, initialDeposits }: Props) {
       maturityDate: d.maturity_date,
       renewable:    d.renewable ?? false,
       notes:        d.notes ?? '',
+      goalId:       d.goal_id ?? null,
     })
     setEditingId(d.id); setFormError(''); setDeleteConfirm(false); setShowForm(true)
   }
@@ -230,6 +237,7 @@ export default function TermDepositManager({ userId, initialDeposits }: Props) {
       maturity_date: form.maturityDate,
       renewable:     form.renewable,
       notes:         form.notes.trim() || null,
+      goal_id:       form.goalId,
     }
 
     if (editingId) {
@@ -245,8 +253,8 @@ export default function TermDepositManager({ userId, initialDeposits }: Props) {
       if (error) { setFormError(SAVE_ERROR); return }
       setDeposits(prev => [...prev, data as TermDeposit].sort((a, b) => a.maturity_date.localeCompare(b.maturity_date)))
     }
-    cancelForm()
-  }, [form, editingId, userId, supabase])
+    cancelForm(); router.refresh()
+  }, [form, editingId, userId, supabase, router])
 
   async function deleteDeposit(id: string) {
     setDeletingId(id)
@@ -254,7 +262,7 @@ export default function TermDepositManager({ userId, initialDeposits }: Props) {
     if (error) { setDeletingId(null); setFormError(DELETE_ERROR); return }
     setDeposits(prev => prev.filter(d => d.id !== id))
     setDeletingId(null)
-    cancelForm()
+    cancelForm(); router.refresh()
   }
 
   // ── Renovación: nuevo ciclo con la tasa nueva ─────────────────────────────
@@ -291,6 +299,7 @@ export default function TermDepositManager({ userId, initialDeposits }: Props) {
       maturity_date:   newMaturityDate,
       renewable:       d.renewable ?? false,
       notes:           d.notes ?? null,
+      goal_id:         d.goal_id ?? null,   // la renovación sigue en la misma meta
       // Encadena este ciclo nuevo con el que lo originó — así el ciclo viejo
       // deja de contar como "Vencido" (ver supersededIds) y el detalle puede
       // armar el historial hacia atrás.
@@ -300,8 +309,8 @@ export default function TermDepositManager({ userId, initialDeposits }: Props) {
     setRenewSaving(false)
     if (error) { setRenewError(SAVE_ERROR); return }
     setDeposits(prev => [...prev, data as TermDeposit].sort((a, b) => a.maturity_date.localeCompare(b.maturity_date)))
-    closeRenew()
-  }, [renewId, renewState, deposits, userId, supabase])
+    closeRenew(); router.refresh()
+  }, [renewId, renewState, deposits, userId, supabase, router])
 
   // ── Retiro: cierra el depósito (capital + interés devengado salen) ───────
   function openWithdraw(d: TermDeposit) {
@@ -322,7 +331,7 @@ export default function TermDepositManager({ userId, initialDeposits }: Props) {
     setWithdrawSaving(false)
     if (error) { setWithdrawError(SAVE_ERROR); return }
     setDeposits(prev => prev.map(x => x.id === d.id ? { ...x, withdrawn_at: withdrawDate } : x))
-    closeWithdraw()
+    closeWithdraw(); router.refresh()
   }
 
   // Registra de una vez las renovaciones que el banco ya hizo solo: crea los
@@ -339,7 +348,7 @@ export default function TermDepositManager({ userId, initialDeposits }: Props) {
       const { data, error } = await supabase.from('term_deposits').insert({
         user_id: userId, bank: d.bank, amount: c.amount, interest_rate: c.interest_rate,
         start_date: c.start_date, maturity_date: c.maturity_date,
-        renewable: true, notes: d.notes ?? null, renewed_from_id: prevId,
+        renewable: true, notes: d.notes ?? null, goal_id: d.goal_id ?? null, renewed_from_id: prevId,
       }).select().single()
       if (error) { setRenewError(SAVE_ERROR); break }
       created.push(data as TermDeposit)
@@ -348,6 +357,7 @@ export default function TermDepositManager({ userId, initialDeposits }: Props) {
     setAutoSavingId(null)
     if (created.length > 0) {
       setDeposits(prev => [...prev, ...created].sort((a, b) => a.maturity_date.localeCompare(b.maturity_date)))
+      router.refresh()
     }
   }
 
@@ -370,6 +380,7 @@ export default function TermDepositManager({ userId, initialDeposits }: Props) {
     const daysIdle = isMatured ? -days : 0
     const idleLong = isMatured && daysIdle >= 30
 
+    const goal = goals.find(g => g.id === d.goal_id)
     const pendingInterest = isMatured ? unregisteredInterest(d, today) : null
 
     const statusColor = isMatured ? (idleLong ? 'var(--gold)' : 'var(--mint)') : soon ? 'var(--gold)' : 'var(--primary)'
@@ -431,6 +442,12 @@ export default function TermDepositManager({ userId, initialDeposits }: Props) {
             {/* Para qué es (pedido de Cas, ago 2026): la nota quedaba solo
                 adentro del formulario de edición — ahora se ve directo en la
                 fila, mismo patrón que ya usa DepositManager para Ahorro. */}
+            {goal && (
+              <p className="text-[11px] font-semibold mt-0.5 flex items-center gap-1.5 min-w-0" style={{ color: 'var(--ink-2)' }}>
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: goal.color }} aria-hidden="true" />
+                <span className="truncate">{goal.name}</span>
+              </p>
+            )}
             {d.notes && (
               <p className="text-[10px] truncate mt-0.5" style={{ color: 'var(--ink-3)' }}>{d.notes}</p>
             )}
@@ -717,16 +734,36 @@ export default function TermDepositManager({ userId, initialDeposits }: Props) {
                 </div>
               </div>
 
+              {/* Meta */}
+              {goals.length > 0 && (
+                <div role="group" aria-labelledby="td-goal">
+                  <p id="td-goal" className="text-[11px] font-bold mb-1.5" style={{ color: 'var(--ink-3)' }}>¿A qué meta suma?</p>
+                  <div className="flex flex-wrap gap-2">
+                    {[{ id: null, name: 'Ninguna', color: 'var(--ink-3)' }, ...goals].map(g => {
+                      const on = form.goalId === g.id
+                      return (
+                        <button key={g.id ?? 'none'} type="button" aria-pressed={on}
+                          onClick={() => setForm(f => ({ ...f, goalId: g.id }))}
+                          className="inline-flex items-center gap-2 min-h-[44px] px-3.5 rounded-xl text-sm font-semibold transition-colors"
+                          style={{ background: on ? 'var(--primary-soft)' : 'var(--surface-2)', color: on ? 'var(--primary-text)' : 'var(--ink-2)', border: `1.5px solid ${on ? 'var(--primary)' : 'transparent'}` }}>
+                          <span className="w-2 h-2 rounded-full shrink-0" style={{ background: g.color }} aria-hidden="true" />{g.name}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Nota */}
               <div>
                 <label htmlFor="td-f7" className="text-[11px] font-bold block mb-1.5" style={{ color: 'var(--ink-3)' }}>
-                  ¿Para qué es este ahorro? (opcional)
+                  Nota (opcional)
                 </label>
                 <input id="td-f7"
                   type="text"
                   value={form.notes}
                   onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
-                  placeholder="ej: fondo de emergencia, viaje, pie de depto"
+                  placeholder="ej: mes de garantía"
                   maxLength={80}
                   className="w-full text-sm border px-4 py-3"
                   style={inputBase}
@@ -908,7 +945,7 @@ export default function TermDepositManager({ userId, initialDeposits }: Props) {
                     sin truncar — en la fila de la lista solo cabe una línea. */}
                 <div>
                   <p className="text-[11px] font-bold mb-1" style={{ color: 'var(--ink-3)' }}>
-                    ¿Para qué es este ahorro?
+                    Nota
                   </p>
                   <p className="text-sm" style={{ color: d.notes ? 'var(--ink-2)' : 'var(--ink-3)' }}>
                     {d.notes || 'Sin nota — agrégala al editar.'}

@@ -60,6 +60,10 @@ SELECT * FROM (
   SELECT 39, 'columna expenses.excluded_from_analysis (Marcar como único)', EXISTS (
     SELECT 1 FROM information_schema.columns
     WHERE table_schema = 'public' AND table_name = 'expenses' AND column_name = 'excluded_from_analysis') UNION ALL
+  SELECT 41, 'columna term_deposits.goal_id (metas con depósitos)', EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'term_deposits' AND column_name = 'goal_id') UNION ALL
+  SELECT 42, 'tabla savings_goal_movements', to_regclass('public.savings_goal_movements') IS NOT NULL UNION ALL
   -- Índices de integridad
   SELECT 40, 'índice expenses_recurring_once_per_day_idx (AutoRegister idempotente)', EXISTS (
     SELECT 1 FROM pg_indexes

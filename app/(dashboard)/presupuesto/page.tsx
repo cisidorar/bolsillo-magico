@@ -1,5 +1,5 @@
 import React from 'react'
-import { createClient, getServerSession } from '@/lib/supabase/server'
+import { createClient, getServerSession, getUserAccess } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import CategoryBudgetManager from '@/components/CategoryBudgetManager'
 import MonthlyBudgetInput from '@/components/MonthlyBudgetInput'
@@ -12,7 +12,7 @@ import type { CategoryBudget } from '@/types'
 export const dynamic = 'force-dynamic'
 
 export default async function PresupuestoPage() {
-  const [user, supabase] = await Promise.all([getServerSession(), createClient()])
+  const [user, supabase, access] = await Promise.all([getServerSession(), createClient(), getUserAccess()])
   if (!user) redirect('/login')
 
   const { now, year, month } = getNowChile()
@@ -203,8 +203,8 @@ export default async function PresupuestoPage() {
         monthLabel={monthLabelCap}
       />
 
-      {/* E3: metas de ahorro con nombre y fecha */}
-      <SavingsGoalsManager userId={user.id} goals={savingsGoals ?? []} />
+      {/* E3: metas de ahorro — viven en Ahorro (ene 2027); acá solo para cuentas sin ese módulo */}
+      {!access?.features.ahorro && <SavingsGoalsManager userId={user.id} goals={savingsGoals ?? []} />}
 
       {/* P4: calculadora "pay yourself first" — deriva el límite de una meta de ahorro */}
       <SavingsGoalHelper

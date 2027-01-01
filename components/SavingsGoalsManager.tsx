@@ -2,43 +2,38 @@
 
 import { useState, useCallback } from 'react'
 import { useBackdropClose } from '@/components/useBackdropClose'
+import { SAVE_ERROR } from '@/lib/db-error'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import { Plus, X, PiggyBank, Trash2, Check, Loader2 } from 'lucide-react'
-import { formatCLP, getNowChile } from '@/lib/utils'
-import {
-  progressPct, amountRemaining, requiredMonthlyContribution,
-  isOnTrack, projectedCompletionMonth, type SavingsGoal as SavingsGoalCalc,
-} from '@/lib/savings-goals'
+import { getNowChile } from '@/lib/utils'
+import { buildGoalProgress, type GoalDeposit, type GoalMovement } from '@/lib/goal-progress'
+import GoalCard from '@/components/GoalCard'
 
 export interface SavingsGoalRow {
   id: string
   name: string
   target_amount: number
+  /** Solo la parte en cuentas; los depósitos se suman aparte. */
   current_amount: number
   target_date: string | null
+  icon: string | null
   color: string
 }
 
 interface Props {
   userId: string
   goals: SavingsGoalRow[]
-  /** Ahorro mensual real del usuario (para "¿vas a tiempo?") — opcional, sin esto solo se muestra el % avanzado. */
-  monthlySavingsRate?: number | null
+  deposits?: GoalDeposit[]
+  movements?: GoalMovement[]
 }
 
-const MONTH_NAMES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre']
 const COLORS = ['#1FBE8D', '#2B7CF6', '#F59E0B', '#EF5B52', '#7C3AED', '#0D9488']
 
 function fmtInput(raw: string): string {
   const n = raw.replace(/\D/g, '')
   if (!n) return ''
   return parseInt(n).toLocaleString('es-CL')
-}
-
-function monthLabel(monthStr: string): string {
-  const [y, m] = monthStr.split('-').map(Number)
-  return `${MONTH_NAMES[m - 1]} ${y}`
 }
 
 interface FormState {
@@ -51,16 +46,14 @@ interface FormState {
 const emptyForm: FormState = { name: '', targetAmount: '', currentAmount: '', targetDate: '', color: COLORS[0] }
 
 /**
- * E3 — metas de ahorro con nombre y fecha, en vez de solo una tasa de ahorro
- * abstracta. current_amount se actualiza a mano (no está ligada a ninguna
- * cuenta real) — mismo principio que month_sweeps: seguimiento explícito,
- * no mueve plata por sí sola.
+ * E3 — metas de ahorro con nombre y fecha. Desde ene 2027 cada meta suma sus
+ * depósitos a plazo (term_deposits.goal_id) más current_amount, la parte en
+ * cuentas, que se anota a mano.
  */
-export default function SavingsGoalsManager({ userId, goals: initGoals, monthlySavingsRate = null }: Props) {
+export default function SavingsGoalsManager({ userId, goals, deposits = [], movements = [] }: Props) {
   const supabase = createClient()
   const router = useRouter()
 
-  const [goals, setGoals] = useState<SavingsGoalRow[]>(initGoals)
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
@@ -109,14 +102,12 @@ export default function SavingsGoalsManager({ userId, goals: initGoals, monthlyS
     if (editingId) {
       const { error: err } = await supabase.from('savings_goals').update(payload).eq('id', editingId).eq('user_id', userId)
       setSaving(false)
-      if (err) { setError(err.message); return }
-      setGoals(prev => prev.map(g => g.id === editingId ? { ...g, ...payload } : g))
+      if (err) { setError(SAVE_ERROR); return }
     } else {
-      const { data, error: err } = await supabase.from('savings_goals')
-        .insert({ ...payload, user_id: userId, icon: 'PiggyBank' }).select().single()
+      const { error: err } = await supabase.from('savings_goals')
+        .insert({ ...payload, user_id: userId, icon: 'PiggyBank' })
       setSaving(false)
-      if (err) { setError(err.message); return }
-      setGoals(prev => [...prev, data as SavingsGoalRow])
+      if (err) { setError(SAVE_ERROR); return }
     }
     router.refresh(); close()
   }, [form, editingId, userId, supabase, router])
@@ -125,7 +116,6 @@ export default function SavingsGoalsManager({ userId, goals: initGoals, monthlyS
     if (!editingId) return
     setDeleting(true)
     await supabase.from('savings_goals').delete().eq('id', editingId).eq('user_id', userId)
-    setGoals(prev => prev.filter(g => g.id !== editingId))
     setDeleting(false)
     router.refresh(); close()
   }
@@ -153,56 +143,10 @@ export default function SavingsGoalsManager({ userId, goals: initGoals, monthlyS
           </div>
         </button>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {goals.map(g => {
-            const calc: SavingsGoalCalc = { targetAmount: g.target_amount, currentAmount: g.current_amount, targetDate: g.target_date }
-            const pct = progressPct(calc)
-            const remaining = amountRemaining(calc)
-            const required = requiredMonthlyContribution(calc, todayStr)
-            const onTrack = monthlySavingsRate != null ? isOnTrack(calc, monthlySavingsRate, todayStr) : null
-            const projected = monthlySavingsRate != null && onTrack === false
-              ? projectedCompletionMonth(calc, monthlySavingsRate, todayStr)
-              : null
-            const achieved = remaining === 0
-
-            return (
-              <button key={g.id} onClick={() => openEdit(g)} className="card p-4 text-left transition-colors hover:opacity-90">
-                <div className="flex items-center gap-2.5 mb-3">
-                  <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: `${g.color}22` }}>
-                    <PiggyBank className="w-4 h-4" style={{ color: g.color }} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold truncate" style={{ color: 'var(--ink)' }}>{g.name}</p>
-                    {g.target_date && (
-                      <p className="text-[11px]" style={{ color: 'var(--ink-3)' }}>
-                        para {new Date(g.target_date + 'T12:00:00').toLocaleDateString('es-CL', { month: 'long', year: 'numeric' })}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="h-1.5 rounded-full overflow-hidden mb-1.5" style={{ background: 'var(--surface-2)' }}>
-                  <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: achieved ? 'var(--mint)' : g.color }} />
-                </div>
-                <p className="text-xs font-semibold mb-2" style={{ color: 'var(--ink-2)' }}>
-                  {formatCLP(g.current_amount)} <span style={{ color: 'var(--ink-3)', fontWeight: 500 }}>de {formatCLP(g.target_amount)} ({pct}%)</span>
-                </p>
-
-                {achieved ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: 'rgba(31,190,141,0.14)', color: 'var(--mint)' }}>
-                    <Check className="w-2.5 h-2.5" /> ¡Lograda!
-                  </span>
-                ) : required !== null ? (
-                  <p className="text-[11px]" style={{ color: onTrack === false ? 'var(--gold, #B45309)' : 'var(--ink-3)' }}>
-                    {formatCLP(required)}/mes para llegar a tiempo
-                    {onTrack === false && projected && <> · a tu ritmo, {monthLabel(projected)}</>}
-                  </p>
-                ) : (
-                  <p className="text-[11px]" style={{ color: 'var(--ink-3)' }}>Sin fecha objetivo</p>
-                )}
-              </button>
-            )
-          })}
+        <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+          {goals.map(g => (
+            <GoalCard key={g.id} goal={g} progress={buildGoalProgress(g, deposits, movements, todayStr)} today={todayStr} onEdit={() => openEdit(g)} />
+          ))}
         </div>
       )}
 
@@ -239,7 +183,7 @@ export default function SavingsGoalsManager({ userId, goals: initGoals, monthlyS
                   </div>
                 </div>
                 <div>
-                  <label className="text-xs font-semibold block mb-1.5" style={{ color: 'var(--ink-3)' }}>Ahorrado hasta ahora</label>
+                  <label className="text-xs font-semibold block mb-1.5" style={{ color: 'var(--ink-3)' }}>En tus cuentas</label>
                   <div className="relative">
                     <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold pointer-events-none" style={{ color: 'var(--ink-3)' }}>$</span>
                     <input type="text" inputMode="numeric" value={form.currentAmount ? fmtInput(form.currentAmount) : ''}
@@ -249,6 +193,8 @@ export default function SavingsGoalsManager({ userId, goals: initGoals, monthlyS
                   </div>
                 </div>
               </div>
+
+              <p className="text-xs -mt-2" style={{ color: 'var(--ink-3)' }}>Los depósitos a plazo se suman solos: asígnalos a la meta al crear o editar cada uno.</p>
 
               <div>
                 <label className="text-xs font-semibold block mb-1.5" style={{ color: 'var(--ink-3)' }}>Fecha objetivo (opcional)</label>

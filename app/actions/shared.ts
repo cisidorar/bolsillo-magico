@@ -362,6 +362,9 @@ export async function addToTripGoal(goalId: string, amount: number): Promise<Res
   const { error } = await supabase.from('savings_goals').update({ current_amount: next, updated_at: new Date().toISOString() }).eq('id', goalId).eq('user_id', user.id)
   if (error) return { ok: false, error: 'No se pudo actualizar la meta.' }
   revalidatePath('/compartidos')
+  revalidatePath('/inicio')
+  revalidatePath('/inversiones')
+  revalidatePath('/analisis')
   revalidatePath('/presupuesto')
   return { ok: true }
 }

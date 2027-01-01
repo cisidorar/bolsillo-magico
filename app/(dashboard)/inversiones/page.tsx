@@ -25,6 +25,11 @@ import { businessDaysUntil } from '@/lib/earnings'
 import { fetchClIpcSeries, trailingAnnualInflation } from '@/lib/cl-indicators'
 import { computeWalletCash, walletKind } from '@/lib/wallet-cash'
 import { withoutSuperseded } from '@/lib/term-deposits'
+import SavingsGoalsManager from '@/components/SavingsGoalsManager'
+import GoalsAllocation from '@/components/GoalsAllocation'
+import type { GoalCardRow } from '@/components/SavingsGoalsCard'
+import { computeGoalAllocation } from '@/lib/goal-allocation'
+import { withGoalTotals, type GoalMovement } from '@/lib/goal-progress'
 import LoadErrorNotice from '@/components/LoadErrorNotice'
 
 export const dynamic = 'force-dynamic'
@@ -90,6 +95,8 @@ export interface TermDeposit {
   renewed_from_id: string | null
   /** Fecha en que se retiró el depósito (nov 2026) — null = sigue invertido. */
   withdrawn_at:    string | null
+  /** Meta a la que suma (ene 2027) — null = ninguna. Vale la del último ciclo. */
+  goal_id?:        string | null
 }
 
 export interface SavingsAccount {
@@ -202,6 +209,22 @@ export default async function InversionesPage({ searchParams }: Props) {
     trailingInflationPct,
   ])
 
+  // Metas de ahorro (ene 2027, se mudaron desde /presupuesto): van junto a la
+  // plata que las cumple. Solo se piden en la pestaña Ahorro.
+  const { data: goalsRaw, error: goalsErr } = isAhorro
+    ? await supabase
+        .from('savings_goals')
+        .select('id, name, target_amount, current_amount, target_date, icon, color')
+        .eq('user_id', user.id)
+        .eq('is_active', true)
+        .order('created_at').order('target_date')
+    : { data: null, error: null }
+  const goals = (goalsRaw ?? []) as GoalCardRow[]   // current_amount = solo cuentas
+  const { data: goalMoves } = isAhorro && goals.length > 0
+    ? await supabase.from('savings_goal_movements').select('goal_id, amount, kind, moved_on').eq('user_id', user.id)
+    : { data: null }
+  const goalTotals = withGoalTotals(goals, (deposits ?? []) as TermDeposit[], getNowChile().dateStr)
+
   // Última vez que corrió el análisis técnico automático (cron sync-prices →
   // daily_signals) — visible en Acciones para poder notar de un vistazo si el
   // pipeline diario dejó de correr, sin tener que revisar logs de Vercel/Supabase.
@@ -263,7 +286,7 @@ export default async function InversionesPage({ searchParams }: Props) {
   // posiciones todavía", saldo en cero): parecería que se perdieron datos.
   // Cada pestaña mira solo las tablas que usa.
   const loadError = isAhorro
-    ? (savingsErr || depositsErr) ? 'tus ahorros y depósitos' : null
+    ? (savingsErr || depositsErr || goalsErr) ? 'tus ahorros y depósitos' : null
     : isBilletera
     ? (usdErr || purchasesErr || salesErr) ? 'tu billetera' : null
     : (stocksErr || purchasesErr || salesErr || usdErr || (isWatchlist && watchlistErr)) ? 'tus acciones' : null
@@ -530,6 +553,19 @@ export default async function InversionesPage({ searchParams }: Props) {
             todayStr={todayCL}
             trailingInflationPct={trailingInflationPctResolved}
           />
+          <div className="mb-5">
+            <GoalsAllocation
+              goals={goalTotals}
+              allocation={computeGoalAllocation(
+                (savings ?? []) as SavingsAccount[],
+                withoutSuperseded((deposits ?? []) as TermDeposit[]),
+                goalTotals,
+                todayCL,
+              )}
+            />
+          </div>
+          <SavingsGoalsManager userId={user.id} goals={goals}
+            deposits={(deposits ?? []) as TermDeposit[]} movements={(goalMoves ?? []) as GoalMovement[]} />
           <div className="space-y-8">
             <DepositManager
               userId={user.id}
@@ -538,6 +574,7 @@ export default async function InversionesPage({ searchParams }: Props) {
             <TermDepositManager
               userId={user.id}
               initialDeposits={(deposits ?? []) as TermDeposit[]}
+              goals={goals}
             />
           </div>
           {/* Footer único (mockup de Cas, ago 2026): combina las dos notas que

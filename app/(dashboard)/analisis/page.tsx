@@ -42,6 +42,10 @@ import { fixedShare, risingCategories, budgetMismatches } from '@/lib/trend-insi
 import { categoryDrivers, monthPace, findAnomalies, topMerchants, categoryBaseline } from '@/lib/analysis-drivers'
 import { earnedSoFar } from '@/lib/savings-accounts'
 import { earnedToDate, withoutSuperseded } from '@/lib/term-deposits'
+import { withGoalTotals } from '@/lib/goal-progress'
+import { computeGoalAllocation } from '@/lib/goal-allocation'
+import GoalsAllocation from '@/components/GoalsAllocation'
+import type { GoalCardRow } from '@/components/SavingsGoalsCard'
 import { countsAsEmergencyFund, emergencyFundNote } from '@/lib/emergency-fund'
 
 export const revalidate = 0
@@ -176,7 +180,7 @@ export default async function AnalisisPage({
     // muestran igual, pero no suman al total líquido hasta que venzan.
     supabase
       .from('term_deposits')
-      .select('id, renewed_from_id, withdrawn_at, bank, amount, interest_rate, start_date, maturity_date')
+      .select('id, renewed_from_id, withdrawn_at, bank, amount, interest_rate, start_date, maturity_date, notes, goal_id')
       .eq('user_id', user!.id),
     // Meta mensual de aporte a inversión (Fase A1/A2 del asesor financiero)
     supabase.from('profiles').select('monthly_invest_goal').eq('id', user!.id).maybeSingle(),
@@ -618,7 +622,7 @@ export default async function AnalisisPage({
   // "vencido $336.329" al lado del ciclo que lo reemplazó — mismo capital
   // contado dos veces en el fondo de emergencia.
   const depositRows = withoutSuperseded(
-    (depositsRaw ?? []) as { id: string; renewed_from_id: string | null; withdrawn_at: string | null; bank: string; amount: number; interest_rate: number; start_date: string; maturity_date: string }[],
+    (depositsRaw ?? []) as { id: string; renewed_from_id: string | null; withdrawn_at: string | null; bank: string; amount: number; interest_rate: number; start_date: string; maturity_date: string; notes: string | null; goal_id: string | null }[],
   )
 
   const savingsInterest = savingsRows.map(s => earnedSoFar(s.balance, Number(s.annual_rate), s.start_date))
@@ -769,13 +773,16 @@ export default async function AnalisisPage({
 
   // Fuentes extra de Patrimonio: aportes históricos al mundo USD, contratos de
   // arriendo y saldo de viajes compartidos (solo se piden en esta pestaña).
-  const [allUsdDeposits, leaseRows, sharedPos] = isPatrimonio
+  const [allUsdDeposits, leaseRows, sharedPos, goalRows] = isPatrimonio
     ? await Promise.all([
         supabase.from('usd_purchases').select('total_paid_clp, purchase_date').eq('user_id', user!.id).eq('kind', 'deposit').then(r => r.data ?? []),
         supabase.from('lease_contracts').select('rent_amount, start_date, end_date, property:properties(alias)').eq('user_id', user!.id).then(r => r.data ?? []),
         (access?.features.viajes ? fetchSharedPosition(supabase, user!.id).catch(() => null) : Promise.resolve(null)),
+        supabase.from('savings_goals').select('id, name, target_amount, current_amount, target_date, icon, color')
+          .eq('user_id', user!.id).eq('is_active', true).order('created_at').order('target_date')
+          .then(r => withGoalTotals((r.data ?? []) as GoalCardRow[], depositRows, emergencyTodayStr)),
       ])
-    : [[], [], null]
+    : [[], [], null, [] as GoalCardRow[]]
 
   // ── B2/R3: Proyección de patrimonio a interés compuesto (solo pestaña
   // Patrimonio). Aporte mensual a proyectar: la META si está definida, o lo
@@ -1245,6 +1252,12 @@ export default async function AnalisisPage({
               stockTickers={stockTickers}
               netWorthHistory={netWorthHistory}
               contributedThisMonth={investedThisMonth}
+            />
+            <GoalsAllocation
+              detailed
+              goals={goalRows}
+              allocation={computeGoalAllocation(savingsRows, depositRows, goalRows, emergencyTodayStr)}
+              manageHref={access?.features.ahorro ? '/inversiones?view=ahorro' : '/presupuesto'}
             />
             {wealthTable && <WealthProjection table={wealthTable} />}
           </div>

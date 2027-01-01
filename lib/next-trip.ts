@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { budgetTotal, myBudgetShare, type TripBudget } from './trip-plan'
+import { fetchGoalDepositsValue } from './goal-deposits'
 import { requiredMonthlyContribution } from './savings-goals'
 
 // "Próximo viaje" de /inicio: el viaje compartido abierto más cercano en que
@@ -55,6 +56,7 @@ export async function getNextTrip(supabase: SupabaseClient, userId: string, toda
       ? supabase.from('savings_goals').select('target_amount, current_amount, target_date').eq('id', goalId).maybeSingle()
       : Promise.resolve({ data: null }),
   ])
+  if (goalRow && goalId) goalRow.current_amount += await fetchGoalDepositsValue(supabase, userId, goalId, today)
   const people = Math.max(count ?? 1, (g.planned_people as number | null) ?? 1, 1)
   const total = budgetTotal((g.budget ?? {}) as TripBudget)
   const goal = goalRow ? { current: goalRow.current_amount as number, target: goalRow.target_amount as number } : null
