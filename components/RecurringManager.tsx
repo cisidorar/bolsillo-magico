@@ -531,7 +531,7 @@ export default function RecurringManager({ items: init, categories, paymentMetho
                 <div className="grid transition-[grid-template-rows] duration-200 ease-out" style={{ gridTemplateRows: collapsed ? '0fr' : '1fr' }}
                   inert={collapsed || undefined}>
                   <div className="min-h-0 overflow-hidden">
-                  <div className="card-flat overflow-hidden [&>*+*]:border-t [&>*+*]:border-[color-mix(in_srgb,var(--border)_55%,transparent)]">
+                  <div className="space-y-2">
                 {groupItems.map(item => {
             const isCuotas    = item.total_installments != null && item.total_installments > 0
             const isAnual     = item.billing_month != null
@@ -575,6 +575,11 @@ export default function RecurringManager({ items: init, categories, paymentMetho
                     ? `Vencido · ${new Date(intervalDue.date + 'T12:00:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'short' })}`
                     : relativeDay(new Date(projectedIntervalDate(item.interval_months, lastPaidDate, item.created_at).date + 'T12:00:00')))
                 : relativeDay(next)
+            // La fecha va como hoja de calendario al inicio de la fila
+            const dueDate     = !isInterval
+              ? next
+              : new Date((intervalDue?.date ?? projectedIntervalDate(item.interval_months, lastPaidDate, item.created_at).date) + 'T12:00:00')
+            const isLate      = nextLabel.startsWith('Vencido')
             const progress    = isCuotas
               ? Math.min((item.paid_installments ?? 0) / item.total_installments!, 1)
               : null
@@ -585,8 +590,8 @@ export default function RecurringManager({ items: init, categories, paymentMetho
               <div
                 key={item.id}
                 className={cn(
-                  'w-full px-4 transition-colors hover:bg-[var(--surface-2)]',
-                  isCompleted ? 'py-2.5' : 'py-4',
+                  'card-flat w-full px-3 lg:px-4 transition-[background-color,transform] duration-150 hover:bg-[var(--surface-2)] hover:-translate-y-0.5',
+                  isCompleted ? 'py-2.5' : 'py-3',
                   !item.is_active && 'opacity-60'
                 )}
               >
@@ -596,6 +601,15 @@ export default function RecurringManager({ items: init, categories, paymentMetho
                     onClick={() => openEdit(item)}
                     className="flex items-center gap-3 flex-1 min-w-0 text-left"
                   >
+                    {!isCompleted && (
+                      <span className="w-12 h-12 rounded-2xl flex flex-col items-center justify-center flex-shrink-0 tabular-nums"
+                        style={isLate
+                          ? { background: 'color-mix(in srgb, var(--gold) 20%, var(--surface))', color: 'var(--gold-ink)' }
+                          : { background: 'var(--surface-2)', color: 'var(--ink)' }}>
+                        <span className="text-lg font-semibold leading-none" style={{ fontFamily: 'var(--font-fredoka), sans-serif' }}>{dueDate.getDate()}</span>
+                        <span className="text-[10px] font-semibold mt-0.5">{dueDate.toLocaleDateString('es-CL', { month: 'short' }).replace('.', '')}</span>
+                      </span>
+                    )}
                     <div className="relative flex-shrink-0">
                       <ServiceLogo domain={item.domain} name={item.name} size={isCompleted ? 28 : 40} />
                       {!item.is_active && !isCompleted && (
@@ -639,28 +653,19 @@ export default function RecurringManager({ items: init, categories, paymentMetho
                           </span>
                         )}
                       </div>
-                      {!isCompleted && (
-                        <p className="sm:hidden text-[11px] mt-1 tabular-nums" style={{ color: 'var(--ink-2)' }}>
-                          {isAnual ? 'Cobro' : 'Próximo'}: <span className="font-semibold">{nextLabel}</span>
-                        </p>
-                      )}
                       {!isCuotas && auditExpenses.length > 0 && (
-                        <p className="text-[10px] mt-1" style={{ color: 'var(--ink-3)' }}>
+                        <p className="hidden lg:block text-[10px] mt-1" style={{ color: 'var(--ink-3)' }}>
                           ≈ {formatCLP(annualized)}/año · {formatCLP(paidSoFar)} pagado en total
                         </p>
                       )}
                     </div>
 
-                    {/* Bug reportado por Cas: una cuota ya completa (3/3, badge
-                        "Completado") seguía mostrando "Próximo cargo" con una
-                        fecha futura — nextBillingDate() no sabe de cuotas, solo
-                        hace aritmética de fechas, así que sin este gate mostraba
-                        un cargo que nunca va a existir. */}
+                    {/* Una cuota ya completa no tiene próximo cargo: ni fecha ni hoja */}
                     {!isCompleted && (
-                      <div className="hidden sm:block text-right flex-shrink-0 min-w-[90px]">
-                        <p className="text-xs font-medium text-[color:var(--ink-2)] tabular-nums">{nextLabel}</p>
-                        <p className="text-[11px] text-[color:var(--ink-3)]">{isAnual ? 'Fecha cobro' : 'Próximo cargo'}</p>
-                      </div>
+                      <p className="hidden sm:block text-xs font-medium text-right flex-shrink-0 min-w-[80px] tabular-nums"
+                        style={{ color: isLate ? 'var(--gold-ink)' : 'var(--ink-2)' }}>
+                        {isLate ? 'Vencido' : nextLabel}
+                      </p>
                     )}
 
                     <div className="text-right flex-shrink-0">

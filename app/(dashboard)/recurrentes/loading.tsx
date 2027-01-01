@@ -71,27 +71,17 @@ export default function LoadingRecurrentes() {
       </div>
 
       {/* Hero "Tus cobros del mes" */}
-      <div className="rounded-3xl mb-6 hero-gradient h-[460px] lg:h-[320px]" />
+      <div className="rounded-3xl mb-6 hero-gradient h-[800px] lg:h-[500px]" />
 
-      {/* Qué mirar */}
-      <div className="card p-4 lg:p-5 mb-6">
-        <Bar w={84} h={14} />
-        <div className="mt-3 grid gap-6 lg:grid-cols-3">
-          {[0, 1, 2].map(i => (
-            <div key={i} className={i > 0 ? 'hidden lg:block' : ''}>
-              <Bar w={90} h={12} />
-              <Bar w={150} h={22} className="mt-1.5" />
-              <div className="mt-2 space-y-1.5">
-                {[0, 1, 2].map(j => (
-                  <div key={j} className="flex items-center justify-between gap-3">
-                    <Bar w="62%" h={11} />
-                    <Bar w={52} h={11} />
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+      {/* Cambios de precio · Dónde se va */}
+      <div className="grid gap-4 lg:gap-6 lg:grid-cols-2 mb-6">
+        {[0, 1].map(i => (
+          <div key={i} className="card p-4 lg:p-5">
+            <Bar w={130} h={14} />
+            <Bar w="100%" h={28} className="mt-3" />
+            <Bar w="70%" h={44} className="mt-3" />
+          </div>
+        ))}
       </div>
 
       {/* Toggle móvil Lista | Resumen */}

@@ -7,7 +7,7 @@ import { intervalDueDate, projectedIntervalDate } from '@/lib/recurring-due'
 import { buildCommittedTimeline } from '@/lib/committed-timeline'
 import CommittedTimeline from '@/components/CommittedTimeline'
 import RecurringInsights from '@/components/RecurringInsights'
-import { upcomingCharges, priceImpact, categoryWeights } from '@/lib/recurring-insights'
+import { priceImpact, categoryWeights } from '@/lib/recurring-insights'
 import { detectPriceChange } from '@/lib/recurring-audit'
 import RecurringManager from '@/components/RecurringManager'
 import RecurringSuggestions from '@/components/RecurringSuggestions'
@@ -281,12 +281,7 @@ export default async function RecurrentesPage({
     }]
   }).sort((x, y) => x.day - y.day)
 
-  // Qué mirar: cargos de la semana (todos, vayan o no a tarjeta), impacto anual
-  // de cambios de precio y peso por categoría.
-  const upcomingWeek = upcomingCharges(
-    ongoingItems.map(r => ({ id: r.id, name: r.name, amount: r.amount, dateStr: chargeDateStr(r) })),
-    getNowChile().dateStr, 7,
-  )
+  // Qué mirar: impacto anual de cambios de precio y peso por categoría.
   const priceMoveInput = ongoingItems
     .filter(r => !(r.total_installments && r.total_installments > 0))
     .map(r => {
@@ -436,7 +431,7 @@ export default async function RecurrentesPage({
         />
       )}
 
-      <RecurringInsights upcoming={upcomingWeek} priceMoves={priceMoves} netAnnual={priceNetAnnual} weights={weights} />
+      <RecurringInsights priceMoves={priceMoves} netAnnual={priceNetAnnual} weights={weights} />
 
       {/* Toggle móvil */}
       <div className="view-toggle-wrap flex items-center gap-1.5 rounded-xl p-1 mb-5 lg:hidden">
