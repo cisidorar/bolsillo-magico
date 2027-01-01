@@ -14,6 +14,7 @@ import RecurringSuggestions from '@/components/RecurringSuggestions'
 import { detectRecurring, type DetectExpense } from '@/lib/recurring-detect'
 import CalendarioPagos, { type RecurringWithRelations } from '@/components/CalendarioPagos'
 import RecurringOverdueAlert from '@/components/RecurringOverdueAlert'
+import RecurringMonth, { type MonthCharge } from '@/components/RecurringMonth'
 import FlujoCaja30d from '@/components/FlujoCaja30d'
 import { getTripCashEvents } from '@/lib/trip-cash-events'
 import ServiceLogo from '@/components/ServiceLogo'
@@ -55,10 +56,6 @@ export default async function RecurrentesPage({
 
   const { now, year, month, todayDate, dateStr } = getNowChile()
 
-  // Últimos 3 meses para promedio
-  const threeMonthsAgo = new Date(year, now.getMonth() - 3, 1)
-  const threeMonthsStr = `${threeMonthsAgo.getFullYear()}-${String(threeMonthsAgo.getMonth() + 1).padStart(2, '0')}-01`
-
   const thisMonthStr = `${year}-${String(month).padStart(2, '0')}-01`
 
   // Ventana para totales de estado de cuenta abierto (F8) — 2 meses cubre
@@ -74,7 +71,6 @@ export default async function RecurrentesPage({
     { data: categories },
     { data: paymentMethods },
     { data: allExpenses },
-    { data: recentExpenses },
     { data: thisMonthExpenses },
     { data: profile },
     { data: paydayPrefRow },
@@ -97,13 +93,6 @@ export default async function RecurrentesPage({
       .select('recurring_expense_id, amount, date')
       .eq('user_id', user.id)
       .not('recurring_expense_id', 'is', null),
-    // Gastos recurrentes últimos 3 meses para calcular promedio real
-    supabase
-      .from('expenses')
-      .select('amount, date, recurring_expense_id')
-      .eq('user_id', user.id)
-      .not('recurring_expense_id', 'is', null)
-      .gte('date', threeMonthsStr),
     // Pagados este mes (para detectar atrasados)
     supabase
       .from('expenses')
@@ -231,27 +220,34 @@ export default async function RecurrentesPage({
   const overdueCount = overdueItems.length
   const overdueNames = overdueItems.map(r => r.name)
 
-  // Promedio mensual real (últimos 3 meses)
-  // Solo de los gastos que SIGUEN activos y solo meses COMPLETOS: antes sumaba
-  // también planes de cuotas ya terminados y el mes en curso a medias, y el
-  // número ($312.938) no se podía comparar con la "carga mensual" ($158.865).
-  const ongoingIds = new Set(ongoingItems.map(r => r.id))
-  const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-  const monthlyTotals: Record<string, number> = {}
-  ;(recentExpenses ?? []).forEach(e => {
-    if (!e.recurring_expense_id || !ongoingIds.has(e.recurring_expense_id)) return
-    const key = e.date.slice(0, 7) // YYYY-MM
-    if (key === currentMonthKey) return
-    monthlyTotals[key] = (monthlyTotals[key] ?? 0) + e.amount
-  })
-  const monthKeys      = Object.keys(monthlyTotals).sort().slice(-3)
-  const avgMonthly     = monthKeys.length > 0
-    ? Math.round(monthKeys.reduce((s, k) => s + monthlyTotals[k], 0) / monthKeys.length)
-    : totalMonthly
   // Anual estimado: mensuales ×12 (o ×12/interval_months para "cada N
   // meses") + anuales una sola vez (no ×12)
   const yearlyEstimate = Math.round(monthlyItems.reduce((s, r) => s + monthlyEquivalent(r), 0) * 12)
     + annualItems.reduce((s, r) => s + r.amount, 0)
+
+  // Los cobros de este mes, pagados y por pagar (héroe de la página)
+  const monthKey = dateStr.slice(0, 7)
+  const monthCharges: MonthCharge[] = recurringWithCounts.flatMap(r => {
+    const paid = paidThisMonthSet.has(r.id)
+    let day = r.billing_day
+    if (!paid) {
+      if (!r.is_active || isInstallmentDone(r)) return []
+      if (r.billing_month !== null && r.billing_month !== month) return []
+      if (r.billing_month === null && (r.interval_months ?? 1) > 1) {
+        const d = chargeDateStr(r)
+        // Uno atrasado sigue contando aunque su fecha proyectada haya quedado atrás
+        if (d.slice(0, 7) !== monthKey && !overdueItems.some(o => o.id === r.id)) return []
+        day = d.slice(0, 7) === monthKey ? Number(d.slice(8)) : todayDate
+      }
+    }
+    const spent = (expensesByRecurring[r.id] ?? []).filter(e => e.date.startsWith(monthKey))
+    if (paid && spent.length) day = Number(spent[0].date.slice(8))
+    return [{
+      id: r.id, name: r.name, domain: r.domain ?? null, day, paid,
+      amount: paid ? spent.reduce((t, e) => t + e.amount, 0) : r.amount,
+      overdue: !paid && overdueItems.some(o => o.id === r.id),
+    }]
+  }).sort((x, y) => x.day - y.day)
 
   // ── F8 — Calendario de flujo de caja (próximos 30 días) ──────────────────
   const paydayNum        = (profile as { payday?: number | null } | null)?.payday ?? null
@@ -430,29 +426,14 @@ export default async function RecurrentesPage({
 
       <RecurringSuggestions candidates={suggestions} categoryNames={categoryNames} methodNames={methodNames} />
 
-      {/* ── KPI: un solo número (UX3) — antes 4 cards con variaciones del mismo
-          concepto ("cuánto pesan mis fijos"). "Próximo cargo" ahora vive en
-          Flujo de caja (30 días, más abajo), que ya es más preciso porque
-          también cruza tarjetas y sueldo, no solo recurrentes. */}
-      {activeCount > 0 && (
-        <div className="rounded-3xl p-5 text-white mb-6 hero-gradient" style={{ boxShadow: '0 8px 18px var(--shadow)' }}>
-          <div className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold text-white/85 mb-2">Carga mensual</p>
-              <p className="text-3xl font-extrabold tabular-nums leading-tight">{formatCLP(totalMonthly)}</p>
-              <p className="text-xs text-white/80 mt-1.5">
-                {activeCount} gasto{activeCount !== 1 ? 's' : ''} activo{activeCount !== 1 ? 's' : ''} · {formatCLP(yearlyEstimate)} al año
-              </p>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-xs text-white/80">
-                {monthKeys.length > 0 && Math.abs(avgMonthly - totalMonthly) / Math.max(totalMonthly, 1) >= 0.15 && (
-                  <span>
-                    Pagaste en promedio <span className="font-bold text-white">{formatCLP(avgMonthly)}/mes</span> ({monthKeys.length} {monthKeys.length === 1 ? 'mes completo' : 'meses completos'})
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+      {(activeCount > 0 || monthCharges.length > 0) && (
+        <RecurringMonth
+          month={new Date(year, month - 1, 1).toLocaleDateString('es-CL', { month: 'long' })}
+          today={todayDate}
+          charges={monthCharges}
+          monthly={totalMonthly}
+          yearly={yearlyEstimate}
+        />
       )}
 
       <RecurringInsights upcoming={upcomingWeek} priceMoves={priceMoves} netAnnual={priceNetAnnual} weights={weights} />

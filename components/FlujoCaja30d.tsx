@@ -32,17 +32,17 @@ export default function FlujoCaja30d({ events, hasPayday, hasIncome, cardsWithou
 
   return (
     <div className="card overflow-hidden">
-      <div className="flex items-center justify-between px-4 pt-4 pb-3">
+      <div className="px-4 pt-4 pb-3">
         <div className="flex items-center gap-2">
           <h2 className="text-sm font-bold" style={{ color: 'var(--ink)' }}>Próximos 30 días</h2>
           <InfoTap explanation="Este saldo NO es tu cuenta bancaria real — parte de $0 hoy y solo suma/resta lo que sabes que va a entrar y salir. Si un evento cae en negativo, es que ese cargo llegaría antes que el ingreso que lo cubre, aunque hoy tengas plata guardada." />
-          {hasRisk && muteRiskBanner && (
-            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: 'color-mix(in srgb, var(--gold) 15%, var(--surface))', color: 'var(--gold-ink)' }}>
-              Riesgo de saldo negativo
-            </span>
-          )}
         </div>
-        <span className="text-[11px]" style={{ color: 'var(--ink-2)' }}>flujo neto proyectado</span>
+        <p className="text-[11px] mt-0.5" style={{ color: 'var(--ink-2)' }}>Lo que entra y sale, partiendo de $0</p>
+        {hasRisk && muteRiskBanner && (
+          <span className="inline-block mt-2 text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: 'color-mix(in srgb, var(--gold) 15%, var(--surface))', color: 'var(--gold-ink)' }}>
+            Riesgo de saldo negativo
+          </span>
+        )}
       </div>
 
       {events.length === 0 ? (
@@ -98,7 +98,7 @@ export default function FlujoCaja30d({ events, hasPayday, hasIncome, cardsWithou
                       {isIncome ? '+' : '−'}{formatCLP(Math.abs(e.amount))}
                     </p>
                     <p className="text-[11px] tabular-nums" style={{ color: e.runningBalance < 0 ? 'var(--coral-ink)' : 'var(--ink-2)' }}>
-                      saldo {formatCLP(e.runningBalance)}
+                      saldo {e.runningBalance < 0 ? '−' : ''}{formatCLP(Math.abs(e.runningBalance))}
                     </p>
                   </div>
                 </div>

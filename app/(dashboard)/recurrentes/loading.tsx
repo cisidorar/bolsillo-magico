@@ -1,13 +1,12 @@
 // Esqueleto de /recurrentes. Replica el layout real de page.tsx para que al
 // cargar no haya salto:
-//   encabezado → hero "Carga mensual" → "Qué mirar" → (toggle móvil) →
+//   encabezado → hero de los cobros del mes → "Qué mirar" → (toggle móvil) →
 //   grilla lg:[1fr_420px]: lista por grupos (Mensuales · En cuotas · Anuales)
 //   + "Agregar recurrente" | Ya comprometido · Próximos 30 días · Calendario.
 // loading.tsx no puede leer ?view=, así que en móvil muestra la vista por
 // defecto (Lista) y la columna derecha solo aparece en desktop.
 // Mantener alineado con page.tsx y components/RecurringManager.tsx.
 const bone = { background: 'var(--surface-2)' }
-const onBrand = (a: number) => ({ background: `rgba(255,255,255,${a})` })
 const DIVIDED = '[&>*+*]:border-t [&>*+*]:border-[color-mix(in_srgb,var(--border)_55%,transparent)]'
 
 function Bar({ w, h = 12, className = '', style }: { w: number | string; h?: number; className?: string; style?: React.CSSProperties }) {
@@ -71,13 +70,8 @@ export default function LoadingRecurrentes() {
         <Bar w="min(420px, 85%)" h={14} />
       </div>
 
-      {/* Hero "Carga mensual" */}
-      <div className="rounded-3xl p-5 mb-6 hero-gradient" style={{ boxShadow: '0 8px 18px var(--shadow)' }}>
-        <div className="h-3 w-24 rounded mb-2.5" style={onBrand(0.22)} />
-        <div className="h-8 w-48 rounded-lg" style={onBrand(0.28)} />
-        <div className="h-3 w-56 rounded mt-2.5" style={onBrand(0.2)} />
-        <div className="h-3 w-72 max-w-full rounded mt-3.5" style={onBrand(0.16)} />
-      </div>
+      {/* Hero "Tus cobros del mes" */}
+      <div className="rounded-3xl mb-6 hero-gradient h-[460px] lg:h-[320px]" />
 
       {/* Qué mirar */}
       <div className="card p-4 lg:p-5 mb-6">
